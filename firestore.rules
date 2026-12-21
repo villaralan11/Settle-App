@@ -1,0 +1,146 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPriority(value) {
+      return value is string && value in ['HIGH', 'MEDIUM', 'LOW', 'NONE'];
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidTaskList(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTaskItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.notes is string && data.notes.size() <= 1200 &&
+        isValidPriority(data.priority) &&
+        data.completed is bool &&
+        data.listId is string && data.listId.size() >= 1 && data.listId.size() <= 128 &&
+        data.listName is string && data.listName.size() >= 1 && data.listName.size() <= 40 &&
+        data.dueDate is string && data.dueDate.size() <= 10 &&
+        (data.dueDate.size() == 0 || data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$')) &&
+        data.dueTime is string && data.dueTime.size() <= 5 &&
+        (data.dueTime.size() == 0 || data.dueTime.matches('^\\d{2}:\\d{2}$')) &&
+        data.subtasks is list && data.subtasks.size() <= 25 &&
+        (data.subtasks.size() == 0 || data.subtasks[0] is map) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.showCompleted is bool &&
+        isValidPriority(data.defaultPriority) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId}/lists/{listId} {
+      allow get: if isOwner(userId) && isValidId(listId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(listId) &&
+        incoming().keys().hasAll(['userId', 'name', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'name', 'sortOrder', 'createdAt', 'updatedAt']) &&
+        isValidTaskList(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(listId) &&
+        isValidTaskList(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sortOrder', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(listId);
+    }
+
+    match /users/{userId}/tasks/{taskId} {
+      allow get: if isOwner(userId) && isValidId(taskId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(taskId) &&
+        incoming().keys().hasAll([
+          'userId', 'title', 'notes', 'priority', 'completed',
+          'listId', 'listName', 'dueDate', 'dueTime', 'subtasks',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'title', 'notes', 'priority', 'completed',
+          'listId', 'listName', 'dueDate', 'dueTime', 'subtasks',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidTaskItem(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(taskId) &&
+        isValidTaskItem(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['subtasks', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['listId', 'listName', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'notes', 'priority', 'completed',
+            'listId', 'listName', 'dueDate', 'dueTime', 'subtasks', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(taskId);
+    }
+
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isOwner(userId) && isValidId(prefId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(prefId) &&
+        incoming().keys().hasAll(['userId', 'showCompleted', 'defaultPriority', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'showCompleted', 'defaultPriority', 'updatedAt']) &&
+        isValidPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(prefId) &&
+        isValidPreferences(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['showCompleted', 'defaultPriority', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(prefId);
+    }
+  }
+}

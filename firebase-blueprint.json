@@ -1,0 +1,146 @@
+{
+  "entities": {
+    "TaskList": {
+      "title": "TaskList",
+      "description": "Custom or default task list owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching path wildcard."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the list (1..40 chars)."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Order index for list chips."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "A priority color-coded task card with optional due date, time, notes, and bounded subtasks.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching path wildcard."
+        },
+        "title": {
+          "type": "string",
+          "description": "Task title (1..140 chars)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional notes or task description (0..1200 chars)."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["HIGH", "MEDIUM", "LOW", "NONE"],
+          "description": "Priority level controlling card surface color."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Completion state of the task."
+        },
+        "listId": {
+          "type": "string",
+          "description": "Owning list identifier."
+        },
+        "listName": {
+          "type": "string",
+          "description": "Denormalized display name of the owning list."
+        },
+        "dueDate": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD or empty string when unscheduled."
+        },
+        "dueTime": {
+          "type": "string",
+          "description": "24-hour time HH:mm or empty string when no time is set."
+        },
+        "subtasks": {
+          "type": "array",
+          "description": "Bounded list (max 25) of subtask maps containing id, title, and done."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "notes",
+        "priority",
+        "completed",
+        "listId",
+        "listName",
+        "dueDate",
+        "dueTime",
+        "subtasks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Per-user display and default task preferences.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "showCompleted": {
+          "type": "boolean",
+          "description": "Whether completed cards remain visible on the main stack."
+        },
+        "defaultPriority": {
+          "type": "string",
+          "enum": ["HIGH", "MEDIUM", "LOW", "NONE"],
+          "description": "Default priority preselected when creating a new task."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "showCompleted", "defaultPriority", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/lists/{listId}": {
+      "schema": { "$ref": "#/entities/TaskList" },
+      "description": "User-scoped task lists."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "User-scoped priority task cards."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User-scoped app preferences."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Settle",
+  "description": "Gestor de tareas minimalista con fichas apiladas por prioridad, bienvenida personalizada, modo claro y oscuro y sincronización en la nube.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

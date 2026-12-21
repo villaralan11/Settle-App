@@ -1,0 +1,391 @@
+package com.example.ui
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.DateHelper
+import com.example.data.FichasRepository
+import com.example.data.SubtaskItem
+import com.example.data.TaskItem
+import com.example.data.TaskList
+import com.example.data.TaskPriority
+import com.example.data.UiState
+import com.example.data.UserPreferences
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class FichasTab {
+    TODAY,
+    LISTS,
+    SUMMARY,
+    SETTINGS
+}
+
+data class SummaryMetrics(
+    val totalCount: Int = 0,
+    val pendingCount: Int = 0,
+    val completedCount: Int = 0,
+    val overdueCount: Int = 0,
+    val dueTodayCount: Int = 0,
+    val highCount: Int = 0,
+    val mediumCount: Int = 0,
+    val lowCount: Int = 0,
+    val noneCount: Int = 0
+) {
+    val completionFraction: Float
+        get() = if (totalCount == 0) 0f else completedCount.toFloat() / totalCount.toFloat()
+}
+
+class FichasViewModel(
+    private val repository: FichasRepository,
+    val currentUserId: String,
+    val userDisplayName: String,
+    val userEmail: String
+) : ViewModel() {
+
+    val tasksState: StateFlow<UiState<List<TaskItem>>> = repository.observeTasks(currentUserId)
+        .map<List<TaskItem>, UiState<List<TaskItem>>> { raw ->
+            val sorted = raw.sortedWith(
+                compareBy<TaskItem>(
+                    { it.completed },
+                    { it.priorityEnum.sortRank },
+                    { if (it.dueDate.isBlank()) "9999-99-99" else it.dueDate },
+                    { it.dueTime.ifBlank { "99:99" } },
+                    { -(it.createdAt?.seconds ?: 0L) }
+                )
+            )
+            UiState.Success(sorted)
+        }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            Log.w(TAG, "Error observing tasks", rootError)
+            emit(UiState.Error(rootError.message ?: "No se pudieron cargar tus fichas."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    val listsState: StateFlow<UiState<List<TaskList>>> = repository.observeLists(currentUserId)
+        .map<List<TaskList>, UiState<List<TaskList>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            Log.w(TAG, "Error observing lists", rootError)
+            emit(UiState.Error(rootError.message ?: "No se pudieron cargar tus listas."))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    val preferencesState: StateFlow<UserPreferences> = repository.observePreferences(currentUserId)
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            Log.w(TAG, "Error observing preferences", firestoreError ?: error)
+            emit(UserPreferences(userId = currentUserId))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UserPreferences(userId = currentUserId)
+        )
+
+    private val _selectedTab = MutableStateFlow(FichasTab.TODAY)
+    val selectedTab: StateFlow<FichasTab> = _selectedTab.asStateFlow()
+
+    // Empty string = "Todas"
+    private val _selectedDateIso = MutableStateFlow("")
+    val selectedDateIso: StateFlow<String> = _selectedDateIso.asStateFlow()
+
+    // Empty string = all lists
+    private val _selectedListId = MutableStateFlow("")
+    val selectedListId: StateFlow<String> = _selectedListId.asStateFlow()
+
+    // null = all priorities
+    private val _selectedPriorityFilter = MutableStateFlow<TaskPriority?>(null)
+    val selectedPriorityFilter: StateFlow<TaskPriority?> = _selectedPriorityFilter.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _selectedTaskId = MutableStateFlow<String?>(null)
+    val selectedTaskId: StateFlow<String?> = _selectedTaskId.asStateFlow()
+
+    private val _editingTask = MutableStateFlow<TaskItem?>(null)
+    val editingTask: StateFlow<TaskItem?> = _editingTask.asStateFlow()
+
+    private val _isEditorOpen = MutableStateFlow(false)
+    val isEditorOpen: StateFlow<Boolean> = _isEditorOpen.asStateFlow()
+
+    private val _isSaving = MutableStateFlow(false)
+    val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    fun selectTab(tab: FichasTab) {
+        _selectedTab.value = tab
+    }
+
+    fun selectDateFilter(isoDate: String) {
+        _selectedDateIso.value = isoDate
+    }
+
+    fun selectListFilter(listId: String) {
+        _selectedListId.value = listId
+    }
+
+    fun selectPriorityFilter(priority: TaskPriority?) {
+        _selectedPriorityFilter.value = if (_selectedPriorityFilter.value == priority) null else priority
+    }
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun openTaskDetail(taskId: String) {
+        _selectedTaskId.value = taskId
+    }
+
+    fun closeTaskDetail() {
+        _selectedTaskId.value = null
+    }
+
+    fun openNewTaskEditor() {
+        _editingTask.value = null
+        _isEditorOpen.value = true
+    }
+
+    fun openEditTaskEditor(task: TaskItem) {
+        _editingTask.value = task
+        _isEditorOpen.value = true
+    }
+
+    fun closeEditor() {
+        _isEditorOpen.value = false
+        _editingTask.value = null
+    }
+
+    fun availableLists(customLists: List<TaskList>): List<TaskList> {
+        val defaultList = TaskList(
+            id = TaskItem.DEFAULT_LIST_ID,
+            userId = currentUserId,
+            name = TaskItem.DEFAULT_LIST_NAME,
+            sortOrder = 0L
+        )
+        return listOf(defaultList) + customLists.filter { it.id != TaskItem.DEFAULT_LIST_ID }
+    }
+
+    fun computeMetrics(tasks: List<TaskItem>): SummaryMetrics {
+        val today = DateHelper.todayIso()
+        val pending = tasks.filter { !it.completed }
+        return SummaryMetrics(
+            totalCount = tasks.size,
+            pendingCount = pending.size,
+            completedCount = tasks.count { it.completed },
+            overdueCount = pending.count { DateHelper.isOverdue(it.dueDate, false) },
+            dueTodayCount = pending.count { it.dueDate == today },
+            highCount = pending.count { it.priorityEnum == TaskPriority.HIGH },
+            mediumCount = pending.count { it.priorityEnum == TaskPriority.MEDIUM },
+            lowCount = pending.count { it.priorityEnum == TaskPriority.LOW },
+            noneCount = pending.count { it.priorityEnum == TaskPriority.NONE }
+        )
+    }
+
+    fun saveTask(
+        existingTask: TaskItem?,
+        title: String,
+        notes: String,
+        priority: TaskPriority,
+        listId: String,
+        listName: String,
+        dueDate: String,
+        dueTime: String,
+        subtasks: List<SubtaskItem>
+    ) {
+        if (title.trim().isEmpty()) {
+            _messages.tryEmit("Escribe un título para guardar la ficha.")
+            return
+        }
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = if (existingTask == null) {
+                repository.createTask(
+                    title = title,
+                    notes = notes,
+                    priority = priority,
+                    listId = listId,
+                    listName = listName,
+                    dueDate = dueDate,
+                    dueTime = dueTime,
+                    subtasks = subtasks
+                ).map { }
+            } else {
+                repository.updateTask(
+                    taskId = existingTask.id,
+                    title = title,
+                    notes = notes,
+                    priority = priority,
+                    completed = existingTask.completed,
+                    listId = listId,
+                    listName = listName,
+                    dueDate = dueDate,
+                    dueTime = dueTime,
+                    subtasks = subtasks
+                )
+            }
+            _isSaving.value = false
+            result.onSuccess {
+                closeEditor()
+            }.onFailure { err ->
+                _messages.tryEmit(err.localizedMessage ?: "No se pudo guardar la ficha.")
+            }
+        }
+    }
+
+    fun toggleTaskCompleted(task: TaskItem) {
+        viewModelScope.launch {
+            repository.toggleTaskCompleted(task.id, !task.completed)
+                .onFailure {
+                    _messages.tryEmit("No se pudo actualizar el estado de la ficha.")
+                }
+        }
+    }
+
+    fun toggleSubtask(task: TaskItem, subtaskId: String) {
+        val updated = task.subtasks.map { step ->
+            if (step.id == subtaskId) step.copy(done = !step.done) else step
+        }
+        viewModelScope.launch {
+            repository.updateSubtasks(task.id, updated)
+                .onFailure {
+                    _messages.tryEmit("No se pudo actualizar el paso.")
+                }
+        }
+    }
+
+    fun addSubtaskToTask(task: TaskItem, title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        if (task.subtasks.size >= TaskItem.MAX_SUBTASKS) {
+            _messages.tryEmit("Máximo ${TaskItem.MAX_SUBTASKS} pasos por ficha.")
+            return
+        }
+        val updated = task.subtasks + SubtaskItem(title = clean, done = false)
+        viewModelScope.launch {
+            repository.updateSubtasks(task.id, updated)
+                .onFailure {
+                    _messages.tryEmit("No se pudo añadir el paso.")
+                }
+        }
+    }
+
+    fun removeSubtaskFromTask(task: TaskItem, subtaskId: String) {
+        val updated = task.subtasks.filterNot { it.id == subtaskId }
+        viewModelScope.launch {
+            repository.updateSubtasks(task.id, updated)
+                .onFailure {
+                    _messages.tryEmit("No se pudo eliminar el paso.")
+                }
+        }
+    }
+
+    fun deleteTask(task: TaskItem) {
+        viewModelScope.launch {
+            repository.deleteTask(task.id)
+                .onSuccess {
+                    if (_selectedTaskId.value == task.id) {
+                        _selectedTaskId.value = null
+                    }
+                    _messages.tryEmit("Ficha eliminada")
+                }
+                .onFailure {
+                    _messages.tryEmit("No se pudo eliminar la ficha.")
+                }
+        }
+    }
+
+    fun createList(name: String, currentCustomCount: Int) {
+        val clean = name.trim()
+        if (clean.isEmpty()) {
+            _messages.tryEmit("Escribe un nombre para la lista.")
+            return
+        }
+        viewModelScope.launch {
+            repository.createList(clean, (currentCustomCount + 1).toLong())
+                .onSuccess { created ->
+                    _selectedListId.value = created.id
+                    _messages.tryEmit("Lista «${created.name}» creada")
+                }
+                .onFailure {
+                    _messages.tryEmit("No se pudo crear la lista.")
+                }
+        }
+    }
+
+    fun deleteList(list: TaskList) {
+        val currentTasks = (tasksState.value as? UiState.Success)?.data.orEmpty()
+        val matchingTasks = currentTasks.filter { it.listId == list.id }
+        viewModelScope.launch {
+            repository.deleteListAndReassignTasks(list.id, matchingTasks)
+                .onSuccess {
+                    if (_selectedListId.value == list.id) {
+                        _selectedListId.value = ""
+                    }
+                    _messages.tryEmit("Lista eliminada")
+                }
+                .onFailure {
+                    _messages.tryEmit("No se pudo eliminar la lista.")
+                }
+        }
+    }
+
+    fun updateShowCompleted(show: Boolean) {
+        val currentDefault = preferencesState.value.defaultPriorityEnum
+        viewModelScope.launch {
+            repository.savePreferences(showCompleted = show, defaultPriority = currentDefault)
+                .onFailure {
+                    _messages.tryEmit("No se pudo guardar la preferencia.")
+                }
+        }
+    }
+
+    fun updateDefaultPriority(priority: TaskPriority) {
+        val currentShow = preferencesState.value.showCompleted
+        viewModelScope.launch {
+            repository.savePreferences(showCompleted = currentShow, defaultPriority = priority)
+                .onFailure {
+                    _messages.tryEmit("No se pudo guardar la prioridad inicial.")
+                }
+        }
+    }
+
+    private companion object {
+        const val TAG = "FichasVM"
+        const val STOP_TIMEOUT_MILLIS = 5000L
+    }
+}
