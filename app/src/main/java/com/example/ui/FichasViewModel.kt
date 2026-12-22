@@ -32,6 +32,12 @@ enum class FichasTab {
     SETTINGS
 }
 
+data class AppMessage(
+    val text: String,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null
+)
+
 data class SummaryMetrics(
     val totalCount: Int = 0,
     val pendingCount: Int = 0,
@@ -138,14 +144,21 @@ class FichasViewModel(
     private val _editingTask = MutableStateFlow<TaskItem?>(null)
     val editingTask: StateFlow<TaskItem?> = _editingTask.asStateFlow()
 
+    private val _editorInitialDate = MutableStateFlow(DateHelper.todayIso())
+    val editorInitialDate: StateFlow<String> = _editorInitialDate.asStateFlow()
+
     private val _isEditorOpen = MutableStateFlow(false)
     val isEditorOpen: StateFlow<Boolean> = _isEditorOpen.asStateFlow()
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    private val _messages = MutableSharedFlow<AppMessage>(extraBufferCapacity = 4)
+    val messages: SharedFlow<AppMessage> = _messages.asSharedFlow()
+
+    private fun emitMessage(text: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+        _messages.tryEmit(AppMessage(text = text, actionLabel = actionLabel, onAction = onAction))
+    }
 
     fun selectTab(tab: FichasTab) {
         _selectedTab.value = tab
@@ -175,13 +188,19 @@ class FichasViewModel(
         _selectedTaskId.value = null
     }
 
-    fun openNewTaskEditor() {
+    fun openNewTaskEditor(initialDate: String? = null) {
         _editingTask.value = null
+        _editorInitialDate.value = when {
+            initialDate != null -> initialDate
+            _selectedDateIso.value.isNotBlank() -> _selectedDateIso.value
+            else -> DateHelper.todayIso()
+        }
         _isEditorOpen.value = true
     }
 
     fun openEditTaskEditor(task: TaskItem) {
         _editingTask.value = task
+        _editorInitialDate.value = task.dueDate
         _isEditorOpen.value = true
     }
 
@@ -228,51 +247,75 @@ class FichasViewModel(
         subtasks: List<SubtaskItem>
     ) {
         if (title.trim().isEmpty()) {
-            _messages.tryEmit("Escribe un título para guardar la ficha.")
+            emitMessage("Escribe un título para guardar la ficha.")
             return
         }
-        viewModelScope.launch {
-            _isSaving.value = true
-            val result = if (existingTask == null) {
-                repository.createTask(
-                    title = title,
-                    notes = notes,
-                    priority = priority,
-                    listId = listId,
-                    listName = listName,
-                    dueDate = dueDate,
-                    dueTime = dueTime,
-                    subtasks = subtasks
-                ).map { }
-            } else {
-                repository.updateTask(
-                    taskId = existingTask.id,
-                    title = title,
-                    notes = notes,
-                    priority = priority,
-                    completed = existingTask.completed,
-                    listId = listId,
-                    listName = listName,
-                    dueDate = dueDate,
-                    dueTime = dueTime,
-                    subtasks = subtasks
-                )
-            }
-            _isSaving.value = false
-            result.onSuccess {
-                closeEditor()
-            }.onFailure { err ->
-                _messages.tryEmit(err.localizedMessage ?: "No se pudo guardar la ficha.")
-            }
+        _isSaving.value = true
+        val result = if (existingTask == null) {
+            repository.createTask(
+                title = title,
+                notes = notes,
+                priority = priority,
+                listId = listId,
+                listName = listName,
+                dueDate = dueDate,
+                dueTime = dueTime,
+                subtasks = subtasks,
+                onServerError = { err ->
+                    emitMessage(err.localizedMessage ?: "No se pudo guardar la ficha.")
+                }
+            ).map { }
+        } else {
+            repository.updateTask(
+                taskId = existingTask.id,
+                title = title,
+                notes = notes,
+                priority = priority,
+                completed = existingTask.completed,
+                listId = listId,
+                listName = listName,
+                dueDate = dueDate,
+                dueTime = dueTime,
+                subtasks = subtasks,
+                onServerError = { err ->
+                    emitMessage(err.localizedMessage ?: "No se pudo guardar la ficha.")
+                }
+            )
+        }
+        _isSaving.value = false
+        result.onSuccess {
+            closeEditor()
+        }.onFailure { err ->
+            emitMessage(err.localizedMessage ?: "No se pudo guardar la ficha.")
         }
     }
 
     fun toggleTaskCompleted(task: TaskItem) {
-        viewModelScope.launch {
-            repository.toggleTaskCompleted(task.id, !task.completed)
-                .onFailure {
-                    _messages.tryEmit("No se pudo actualizar el estado de la ficha.")
+        val nextCompleted = !task.completed
+        repository.toggleTaskCompleted(
+            taskId = task.id,
+            completed = nextCompleted,
+            onServerError = {
+                emitMessage("No se pudo actualizar el estado de la ficha.")
+            }
+        ).onSuccess {
+            emitMessage(
+                text = if (nextCompleted) "Ficha completada" else "Ficha marcada pendiente",
+                actionLabel = "Deshacer",
+                onAction = {
+                    repository.toggleTaskCompleted(
+                        taskId = task.id,
+                        completed = task.completed,
+                        onServerError = {
+                            emitMessage("No se pudo deshacer el cambio.")
+                        }
+                    ).onFailure {
+                        emitMessage("No se pudo deshacer el cambio.")
+                    }
                 }
+            )
+        }.onFailure {
+            emitMessage("No se pudo actualizar el estado de la ficha.")
         }
     }
 
@@ -280,11 +323,14 @@ class FichasViewModel(
         val updated = task.subtasks.map { step ->
             if (step.id == subtaskId) step.copy(done = !step.done) else step
         }
-        viewModelScope.launch {
-            repository.updateSubtasks(task.id, updated)
-                .onFailure {
-                    _messages.tryEmit("No se pudo actualizar el paso.")
-                }
+        repository.updateSubtasks(
+            taskId = task.id,
+            subtasks = updated,
+            onServerError = {
+                emitMessage("No se pudo actualizar el paso.")
+            }
+        ).onFailure {
+            emitMessage("No se pudo actualizar el paso.")
         }
     }
 
@@ -292,75 +338,99 @@ class FichasViewModel(
         val clean = title.trim()
         if (clean.isEmpty()) return
         if (task.subtasks.size >= TaskItem.MAX_SUBTASKS) {
-            _messages.tryEmit("Máximo ${TaskItem.MAX_SUBTASKS} pasos por ficha.")
+            emitMessage("Máximo ${TaskItem.MAX_SUBTASKS} pasos por ficha.")
             return
         }
         val updated = task.subtasks + SubtaskItem(title = clean, done = false)
-        viewModelScope.launch {
-            repository.updateSubtasks(task.id, updated)
-                .onFailure {
-                    _messages.tryEmit("No se pudo añadir el paso.")
-                }
+        repository.updateSubtasks(
+            taskId = task.id,
+            subtasks = updated,
+            onServerError = {
+                emitMessage("No se pudo añadir el paso.")
+            }
+        ).onFailure {
+            emitMessage("No se pudo añadir el paso.")
         }
     }
 
     fun removeSubtaskFromTask(task: TaskItem, subtaskId: String) {
         val updated = task.subtasks.filterNot { it.id == subtaskId }
-        viewModelScope.launch {
-            repository.updateSubtasks(task.id, updated)
-                .onFailure {
-                    _messages.tryEmit("No se pudo eliminar el paso.")
-                }
+        repository.updateSubtasks(
+            taskId = task.id,
+            subtasks = updated,
+            onServerError = {
+                emitMessage("No se pudo eliminar el paso.")
+            }
+        ).onFailure {
+            emitMessage("No se pudo eliminar el paso.")
         }
     }
 
     fun deleteTask(task: TaskItem) {
-        viewModelScope.launch {
-            repository.deleteTask(task.id)
-                .onSuccess {
-                    if (_selectedTaskId.value == task.id) {
-                        _selectedTaskId.value = null
+        repository.deleteTask(
+            taskId = task.id,
+            onServerError = {
+                emitMessage("No se pudo eliminar la ficha.")
+            }
+        ).onSuccess {
+            if (_selectedTaskId.value == task.id) {
+                _selectedTaskId.value = null
+            }
+            emitMessage(
+                text = "Ficha eliminada",
+                actionLabel = "Deshacer",
+                onAction = {
+                    repository.restoreTask(
+                        task = task,
+                        onServerError = {
+                            emitMessage("No se pudo restaurar la ficha.")
+                        }
+                    ).onFailure {
+                        emitMessage("No se pudo restaurar la ficha.")
                     }
-                    _messages.tryEmit("Ficha eliminada")
                 }
-                .onFailure {
-                    _messages.tryEmit("No se pudo eliminar la ficha.")
-                }
+            )
+        }.onFailure {
+            emitMessage("No se pudo eliminar la ficha.")
         }
     }
 
     fun createList(name: String, currentCustomCount: Int) {
         val clean = name.trim()
         if (clean.isEmpty()) {
-            _messages.tryEmit("Escribe un nombre para la lista.")
+            emitMessage("Escribe un nombre para la lista.")
             return
         }
-        viewModelScope.launch {
-            repository.createList(clean, (currentCustomCount + 1).toLong())
-                .onSuccess { created ->
-                    _selectedListId.value = created.id
-                    _messages.tryEmit("Lista «${created.name}» creada")
-                }
-                .onFailure {
-                    _messages.tryEmit("No se pudo crear la lista.")
-                }
+        repository.createList(
+            name = clean,
+            sortOrder = (currentCustomCount + 1).toLong(),
+            onServerError = {
+                emitMessage("No se pudo crear la lista.")
+            }
+        ).onSuccess { created ->
+            _selectedListId.value = created.id
+            emitMessage("Lista «${created.name}» creada")
+        }.onFailure {
+            emitMessage("No se pudo crear la lista.")
         }
     }
 
     fun deleteList(list: TaskList) {
         val currentTasks = (tasksState.value as? UiState.Success)?.data.orEmpty()
         val matchingTasks = currentTasks.filter { it.listId == list.id }
-        viewModelScope.launch {
-            repository.deleteListAndReassignTasks(list.id, matchingTasks)
-                .onSuccess {
-                    if (_selectedListId.value == list.id) {
-                        _selectedListId.value = ""
-                    }
-                    _messages.tryEmit("Lista eliminada")
-                }
-                .onFailure {
-                    _messages.tryEmit("No se pudo eliminar la lista.")
-                }
+        repository.deleteListAndReassignTasks(
+            listId = list.id,
+            tasksInList = matchingTasks,
+            onServerError = {
+                emitMessage("No se pudo eliminar la lista.")
+            }
+        ).onSuccess {
+            if (_selectedListId.value == list.id) {
+                _selectedListId.value = ""
+            }
+            emitMessage("Lista eliminada")
+        }.onFailure {
+            emitMessage("No se pudo eliminar la lista.")
         }
     }
 
@@ -369,7 +439,7 @@ class FichasViewModel(
         viewModelScope.launch {
             repository.savePreferences(showCompleted = show, defaultPriority = currentDefault)
                 .onFailure {
-                    _messages.tryEmit("No se pudo guardar la preferencia.")
+                    emitMessage("No se pudo guardar la preferencia.")
                 }
         }
     }
@@ -379,7 +449,7 @@ class FichasViewModel(
         viewModelScope.launch {
             repository.savePreferences(showCompleted = currentShow, defaultPriority = priority)
                 .onFailure {
-                    _messages.tryEmit("No se pudo guardar la prioridad inicial.")
+                    emitMessage("No se pudo guardar la prioridad inicial.")
                 }
         }
     }

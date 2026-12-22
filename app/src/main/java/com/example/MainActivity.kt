@@ -1,12 +1,20 @@
 package com.example
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -28,8 +36,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,10 +49,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,9 +71,11 @@ import com.example.data.LocalPrefsStore
 import com.example.data.TaskPriority
 import com.example.data.ThemeMode
 import com.example.data.UiState
+import com.example.notifications.ReminderScheduler
 import com.example.ui.FichasTab
 import com.example.ui.FichasViewModel
 import com.example.ui.components.FloatingPillBottomBar
+import com.example.ui.components.SettlePhysics
 import com.example.ui.components.ambientLiquidBackdrop
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ListsScreen
@@ -129,32 +146,42 @@ private fun AppContent(
         }
     }
 
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(
-            preferredName = localPrefs.preferredName,
-            themeMode = localPrefs.themeMode,
-            defaultPriority = localPrefs.defaultPriority,
-            onNameChange = onUpdatePreferredName,
-            onThemeModeChange = onUpdateThemeMode,
-            onDefaultPriorityChange = onUpdateOnboardingPriority,
-            onAuthSuccess = {
-                currentUser = Firebase.auth.currentUser
-            }
-        )
-    } else {
-        val uid = user.uid
-        val effectiveName = localPrefs.preferredName.ifBlank { user.displayName.orEmpty() }
-        key(uid) {
-            AuthenticatedFichasApp(
-                currentUserId = uid,
-                userDisplayName = effectiveName,
-                userEmail = user.email.orEmpty(),
-                localPrefs = localPrefs,
-                onUpdatePreferredName = onUpdatePreferredName,
-                onUpdateThemeMode = onUpdateThemeMode,
-                onClearPendingPrioritySync = onClearPendingPrioritySync
+    AnimatedContent(
+        targetState = currentUser,
+        transitionSpec = {
+            (fadeIn(tween(340)) + scaleIn(
+                initialScale = 0.96f,
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)
+            )) togetherWith (fadeOut(tween(220)) + scaleOut(targetScale = 1.03f, animationSpec = tween(220)))
+        },
+        label = "auth_root_transition"
+    ) { user ->
+        if (user == null) {
+            AuthScreen(
+                preferredName = localPrefs.preferredName,
+                themeMode = localPrefs.themeMode,
+                defaultPriority = localPrefs.defaultPriority,
+                onNameChange = onUpdatePreferredName,
+                onThemeModeChange = onUpdateThemeMode,
+                onDefaultPriorityChange = onUpdateOnboardingPriority,
+                onAuthSuccess = {
+                    currentUser = Firebase.auth.currentUser
+                }
             )
+        } else {
+            val uid = user.uid
+            val effectiveName = localPrefs.preferredName.ifBlank { user.displayName.orEmpty() }
+            key(uid) {
+                AuthenticatedFichasApp(
+                    currentUserId = uid,
+                    userDisplayName = effectiveName,
+                    userEmail = user.email.orEmpty(),
+                    localPrefs = localPrefs,
+                    onUpdatePreferredName = onUpdatePreferredName,
+                    onUpdateThemeMode = onUpdateThemeMode,
+                    onClearPendingPrioritySync = onClearPendingPrioritySync
+                )
+            }
         }
     }
 }
@@ -211,16 +238,34 @@ private fun AuthenticatedFichasApp(
     val searchQuery by vm.searchQuery.collectAsStateWithLifecycle()
     val selectedTaskId by vm.selectedTaskId.collectAsStateWithLifecycle()
     val editingTask by vm.editingTask.collectAsStateWithLifecycle()
+    val editorInitialDate by vm.editorInitialDate.collectAsStateWithLifecycle()
     val isEditorOpen by vm.isEditorOpen.collectAsStateWithLifecycle()
     val isSaving by vm.isSaving.collectAsStateWithLifecycle()
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* Alarms still fire silently if denied; handled safely in ReminderReceiver */ }
+
     LaunchedEffect(vm) {
         vm.messages.collect { message ->
-            snackbarHostState.showSnackbar(message)
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = message.text,
+                actionLabel = message.actionLabel,
+                duration = if (message.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                message.onAction?.invoke()
+            }
         }
     }
 
     val allTasks = (tasksState as? UiState.Success)?.data.orEmpty()
+    LaunchedEffect(allTasks) {
+        if (tasksState is UiState.Success) {
+            ReminderScheduler.syncAll(context, allTasks)
+        }
+    }
     val customLists = (listsState as? UiState.Success)?.data.orEmpty()
     val availableLists = remember(customLists, currentUserId) {
         vm.availableLists(customLists)
@@ -229,6 +274,22 @@ private fun AuthenticatedFichasApp(
         selectedTaskId?.let { id -> allTasks.firstOrNull { it.id == id } }
     }
     val summaryMetrics = remember(allTasks) { vm.computeMetrics(allTasks) }
+
+    var lastFocusedTask by remember { mutableStateOf(focusedTask) }
+    if (focusedTask != null) {
+        lastFocusedTask = focusedTask
+    }
+    val modalOpen = focusedTask != null
+    val bgScale by animateFloatAsState(
+        targetValue = if (modalOpen) 0.95f else 1f,
+        animationSpec = SettlePhysics.SpatialSpring,
+        label = "modal_bg_scale"
+    )
+    val bgCorner by animateDpAsState(
+        targetValue = if (modalOpen) 26.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "modal_bg_corner"
+    )
 
     BackHandler(enabled = focusedTask == null && selectedTab != FichasTab.TODAY) {
         vm.selectTab(FichasTab.TODAY)
@@ -243,129 +304,141 @@ private fun AuthenticatedFichasApp(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )
     ) {
-        AnimatedContent(
-            targetState = focusedTask,
-            transitionSpec = {
-                if (targetState != null && initialState == null) {
-                    (scaleIn(
-                        initialScale = 0.92f,
-                        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
-                    ) + slideInVertically(
-                        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
-                    ) { it / 10 } + fadeIn(tween(220))) togetherWith
-                        (scaleOut(targetScale = 0.96f, animationSpec = tween(200)) + fadeOut(tween(180)))
-                } else if (targetState == null && initialState != null) {
-                    (scaleIn(initialScale = 0.96f, animationSpec = tween(220)) + fadeIn(tween(220))) togetherWith
-                        (scaleOut(
-                            targetScale = 0.92f,
-                            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                        ) + slideOutVertically { it / 10 } + fadeOut(tween(180)))
-                } else {
-                    (fadeIn(tween(200)) + scaleIn(initialScale = 0.97f)) togetherWith fadeOut(tween(160))
+        // Active tab recedes smoothly behind TaskDetailScreen for authentic iOS sheet depth
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = bgScale
+                    scaleY = bgScale
                 }
-            },
-            label = "spatial_detail_transition"
-        ) { activeTask ->
-            if (activeTask != null) {
-                val siblings = remember(allTasks, activeTask.id) {
-                    allTasks.filter { it.id != activeTask.id && !it.completed }
+                .clip(RoundedCornerShape(bgCorner))
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    val forward = targetState.ordinal > initialState.ordinal
+                    (slideInHorizontally(
+                        animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
+                    ) { if (forward) it / 8 else -it / 8 } + scaleIn(
+                        initialScale = 0.98f,
+                        animationSpec = tween(220)
+                    ) + fadeIn(tween(200))) togetherWith
+                        (slideOutHorizontally(
+                            animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
+                        ) { if (forward) -it / 8 else it / 8 } + fadeOut(tween(160)))
+                },
+                label = "tab_content"
+            ) { tab ->
+                when (tab) {
+                    FichasTab.TODAY -> TodayScreen(
+                        tasksState = tasksState,
+                        selectedDateIso = selectedDateIso,
+                        showCompleted = preferences.showCompleted,
+                        userDisplayName = userDisplayName,
+                        userEmail = userEmail,
+                        onSelectDate = { vm.selectDateFilter(it) },
+                        onNewTaskClick = { vm.openNewTaskEditor() },
+                        onNewTaskForDate = { vm.openNewTaskEditor(it) },
+                        onSeeAllClick = { vm.selectTab(FichasTab.LISTS) },
+                        onProfileClick = { vm.selectTab(FichasTab.SETTINGS) },
+                        onTaskClick = { vm.openTaskDetail(it.id) },
+                        onToggleComplete = { vm.toggleTaskCompleted(it) },
+                        onDeleteTask = { vm.deleteTask(it) }
+                    )
+
+                    FichasTab.LISTS -> ListsScreen(
+                        tasksState = tasksState,
+                        availableLists = availableLists,
+                        selectedListId = selectedListId,
+                        selectedPriority = selectedPriorityFilter,
+                        searchQuery = searchQuery,
+                        onSelectList = { vm.selectListFilter(it) },
+                        onSelectPriority = { vm.selectPriorityFilter(it) },
+                        onSearchQueryChange = { vm.updateSearchQuery(it) },
+                        onCreateList = { name -> vm.createList(name, customLists.size) },
+                        onDeleteList = { vm.deleteList(it) },
+                        onTaskClick = { vm.openTaskDetail(it.id) },
+                        onToggleComplete = { vm.toggleTaskCompleted(it) },
+                        onDeleteTask = { vm.deleteTask(it) },
+                        onNewTaskClick = { vm.openNewTaskEditor() }
+                    )
+
+                    FichasTab.SUMMARY -> SummaryScreen(
+                        metrics = summaryMetrics,
+                        onPriorityClick = { priority ->
+                            vm.selectPriorityFilter(priority)
+                            vm.selectTab(FichasTab.LISTS)
+                        }
+                    )
+
+                    FichasTab.SETTINGS -> SettingsScreen(
+                        displayName = userDisplayName,
+                        email = userEmail,
+                        themeMode = localPrefs.themeMode,
+                        preferences = preferences,
+                        onUpdateDisplayName = onUpdatePreferredName,
+                        onSelectThemeMode = onUpdateThemeMode,
+                        onToggleShowCompleted = { vm.updateShowCompleted(it) },
+                        onSelectDefaultPriority = { vm.updateDefaultPriority(it) },
+                        onSignOut = {
+                            signOutUser(
+                                credentialManager = credentialManager,
+                                scope = scope
+                            )
+                        }
+                    )
                 }
+            }
+
+            AnimatedVisibility(
+                visible = !modalOpen,
+                enter = slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                ) { it / 2 } + fadeIn(tween(200)),
+                exit = slideOutVertically(animationSpec = tween(180)) { it / 2 } + fadeOut(tween(150)),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                FloatingPillBottomBar(
+                    selectedTab = selectedTab,
+                    onSelectTab = { vm.selectTab(it) }
+                )
+            }
+        }
+
+        // Animated modal sheet overlay for TaskDetailScreen
+        AnimatedVisibility(
+            visible = modalOpen && lastFocusedTask != null,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(180))
+        ) {
+            val taskToShow = focusedTask ?: lastFocusedTask
+            if (taskToShow != null) {
                 TaskDetailScreen(
-                    task = activeTask,
-                    siblingTasks = siblings,
+                    task = taskToShow,
                     onBack = { vm.closeTaskDetail() },
                     onEditClick = { vm.openEditTaskEditor(it) },
-                    onSelectSibling = { vm.openTaskDetail(it.id) },
                     onToggleComplete = { vm.toggleTaskCompleted(it) },
                     onToggleSubtask = { task, stepId -> vm.toggleSubtask(task, stepId) },
                     onAddSubtask = { task, stepTitle -> vm.addSubtaskToTask(task, stepTitle) },
                     onRemoveSubtask = { task, stepId -> vm.removeSubtaskFromTask(task, stepId) },
-                    onDeleteTask = { vm.deleteTask(it) }
-                )
-            } else {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    AnimatedContent(
-                        targetState = selectedTab,
-                        transitionSpec = {
-                            val forward = targetState.ordinal > initialState.ordinal
-                            (slideInHorizontally(
-                                animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
-                            ) { if (forward) it / 8 else -it / 8 } + scaleIn(
-                                initialScale = 0.97f,
-                                animationSpec = tween(220)
-                            ) + fadeIn(tween(200))) togetherWith
-                                (slideOutHorizontally(
-                                    animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
-                                ) { if (forward) -it / 8 else it / 8 } + fadeOut(tween(160)))
-                        },
-                        label = "tab_content"
-                    ) { tab ->
-                        when (tab) {
-                            FichasTab.TODAY -> TodayScreen(
-                                tasksState = tasksState,
-                                selectedDateIso = selectedDateIso,
-                                showCompleted = preferences.showCompleted,
-                                userDisplayName = userDisplayName,
-                                userEmail = userEmail,
-                                onSelectDate = { vm.selectDateFilter(it) },
-                                onNewTaskClick = { vm.openNewTaskEditor() },
-                                onSeeAllClick = { vm.selectTab(FichasTab.LISTS) },
-                                onProfileClick = { vm.selectTab(FichasTab.SETTINGS) },
-                                onTaskClick = { vm.openTaskDetail(it.id) },
-                                onToggleComplete = { vm.toggleTaskCompleted(it) },
-                                onDeleteTask = { vm.deleteTask(it) }
+                    onDeleteTask = { vm.deleteTask(it) },
+                    modifier = Modifier.animateEnterExit(
+                        enter = slideInVertically(
+                            animationSpec = spring(
+                                dampingRatio = 0.82f,
+                                stiffness = Spring.StiffnessMediumLow
                             )
-
-                            FichasTab.LISTS -> ListsScreen(
-                                tasksState = tasksState,
-                                availableLists = availableLists,
-                                selectedListId = selectedListId,
-                                selectedPriority = selectedPriorityFilter,
-                                searchQuery = searchQuery,
-                                onSelectList = { vm.selectListFilter(it) },
-                                onSelectPriority = { vm.selectPriorityFilter(it) },
-                                onSearchQueryChange = { vm.updateSearchQuery(it) },
-                                onCreateList = { name -> vm.createList(name, customLists.size) },
-                                onDeleteList = { vm.deleteList(it) },
-                                onTaskClick = { vm.openTaskDetail(it.id) },
-                                onToggleComplete = { vm.toggleTaskCompleted(it) },
-                                onDeleteTask = { vm.deleteTask(it) },
-                                onNewTaskClick = { vm.openNewTaskEditor() }
-                            )
-
-                            FichasTab.SUMMARY -> SummaryScreen(
-                                metrics = summaryMetrics,
-                                onPriorityClick = { priority ->
-                                    vm.selectPriorityFilter(priority)
-                                    vm.selectTab(FichasTab.LISTS)
-                                }
-                            )
-
-                            FichasTab.SETTINGS -> SettingsScreen(
-                                displayName = userDisplayName,
-                                email = userEmail,
-                                themeMode = localPrefs.themeMode,
-                                preferences = preferences,
-                                onUpdateDisplayName = onUpdatePreferredName,
-                                onSelectThemeMode = onUpdateThemeMode,
-                                onToggleShowCompleted = { vm.updateShowCompleted(it) },
-                                onSelectDefaultPriority = { vm.updateDefaultPriority(it) },
-                                onSignOut = {
-                                    signOutUser(
-                                        credentialManager = credentialManager,
-                                        scope = scope
-                                    )
-                                }
-                            )
-                        }
-                    }
-
-                    FloatingPillBottomBar(
-                        selectedTab = selectedTab,
-                        onSelectTab = { vm.selectTab(it) },
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        ) { it / 2 } + scaleIn(
+                            initialScale = 0.96f,
+                            animationSpec = tween(260)
+                        ),
+                        exit = slideOutVertically(
+                            animationSpec = tween(200)
+                        ) { it / 2 } + fadeOut(tween(160))
                     )
-                }
+                )
             }
         }
 
@@ -383,8 +456,20 @@ private fun AuthenticatedFichasApp(
             defaultPriority = preferences.defaultPriorityEnum,
             availableLists = availableLists,
             isSaving = isSaving,
+            initialDueDate = editorInitialDate,
             onDismiss = { vm.closeEditor() },
             onSave = { title, notes, priority, listId, listName, dueDate, dueTime, subtasks ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    dueDate.isNotBlank() && dueTime.isNotBlank()
+                ) {
+                    val granted = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
                 vm.saveTask(
                     existingTask = editingTask,
                     title = title,

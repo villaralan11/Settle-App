@@ -19,13 +19,15 @@ import androidx.core.view.WindowCompat
 
 @Immutable
 data class PrioritySurfaceTokens(
+    val accent: Color,
     val container: Color,
     val border: Color,
     val tray: Color,
     val pillBackground: Color,
     val pillInk: Color,
     val contentInk: Color,
-    val secondaryInk: Color
+    val secondaryInk: Color,
+    val badgeTint: Color
 )
 
 @Immutable
@@ -34,157 +36,191 @@ data class FichasPalette(
     val dockBackground: Color,
     val dockBorder: Color,
     val hairline: Color,
+    val separator: Color,
+    val surfaceElevated: Color,
+    val segmentThumb: Color,
+    val tertiaryInk: Color,
     val high: PrioritySurfaceTokens,
     val medium: PrioritySurfaceTokens,
     val low: PrioritySurfaceTokens,
     val none: PrioritySurfaceTokens,
     val accentBlue: Color,
+    val accentCyan: Color,
     val accentGreen: Color,
     val accentRed: Color,
-    val accentAmber: Color
+    val accentAmber: Color,
+    val accentGray: Color
 )
 
 private val LightFichasPalette = FichasPalette(
     isDark = false,
-    dockBackground = Color(0xF0FFFFFF),
-    dockBorder = SoftHairlineLight,
-    hairline = SoftHairlineLight,
+    dockBackground = Color(0xCCFFFFFF),
+    dockBorder = LightHairlineBorder,
+    hairline = LightHairlineBorder,
+    separator = LightSeparator,
+    surfaceElevated = LightElevatedSurface,
+    segmentThumb = LightSegmentThumb,
+    tertiaryInk = LightTertiaryInk,
     high = PrioritySurfaceTokens(
-        container = HighCardLight,
-        border = HighCardBorderLight,
-        tray = HighTrayLight,
-        pillBackground = HighPillBgLight,
-        pillInk = HighPillInkLight,
-        contentInk = CharcoalInk,
-        secondaryInk = Color(0xFF5A4340)
+        accent = IosRedLight,
+        container = LightCardSurface,
+        border = LightHairlineBorder,
+        tray = LightElevatedSurface,
+        pillBackground = IosRedLight.copy(alpha = 0.12f),
+        pillInk = IosRedLight,
+        contentInk = LightPrimaryInk,
+        secondaryInk = LightSecondaryInk,
+        badgeTint = IosRedLight.copy(alpha = 0.14f)
     ),
     medium = PrioritySurfaceTokens(
-        container = MediumCardLight,
-        border = MediumCardBorderLight,
-        tray = MediumTrayLight,
-        pillBackground = MediumPillBgLight,
-        pillInk = MediumPillInkLight,
-        contentInk = CharcoalInk,
-        secondaryInk = Color(0xFF5E5233)
+        accent = IosOrangeLight,
+        container = LightCardSurface,
+        border = LightHairlineBorder,
+        tray = LightElevatedSurface,
+        pillBackground = IosOrangeLight.copy(alpha = 0.14f),
+        pillInk = IosOrangeLight,
+        contentInk = LightPrimaryInk,
+        secondaryInk = LightSecondaryInk,
+        badgeTint = IosOrangeLight.copy(alpha = 0.15f)
     ),
     low = PrioritySurfaceTokens(
-        container = LowCardLight,
-        border = LowCardBorderLight,
-        tray = LowTrayLight,
-        pillBackground = LowPillBgLight,
-        pillInk = LowPillInkLight,
-        contentInk = CharcoalInk,
-        secondaryInk = Color(0xFF3E5947)
+        accent = IosGreenLight,
+        container = LightCardSurface,
+        border = LightHairlineBorder,
+        tray = LightElevatedSurface,
+        pillBackground = IosGreenLight.copy(alpha = 0.14f),
+        pillInk = IosGreenLight,
+        contentInk = LightPrimaryInk,
+        secondaryInk = LightSecondaryInk,
+        badgeTint = IosGreenLight.copy(alpha = 0.15f)
     ),
     none = PrioritySurfaceTokens(
-        container = NoneCardLight,
-        border = NoneCardBorderLight,
-        tray = NoneTrayLight,
-        pillBackground = NonePillBgLight,
-        pillInk = NonePillInkLight,
-        contentInk = CharcoalInk,
-        secondaryInk = SecondarySlate
+        accent = IosGrayLight,
+        container = LightCardSurface,
+        border = LightHairlineBorder,
+        tray = LightElevatedSurface,
+        pillBackground = IosGrayLight.copy(alpha = 0.14f),
+        pillInk = IosGrayLight,
+        contentInk = LightPrimaryInk,
+        secondaryInk = LightSecondaryInk,
+        badgeTint = IosGrayLight.copy(alpha = 0.15f)
     ),
-    accentBlue = AppleBlue,
-    accentGreen = AppleGreen,
-    accentRed = AppleRed,
-    accentAmber = AppleAmber
+    accentBlue = IosBlueLight,
+    accentCyan = IosCyanLight,
+    accentGreen = IosGreenLight,
+    accentRed = IosRedLight,
+    accentAmber = IosOrangeLight,
+    accentGray = IosGrayLight
 )
 
 private val DarkFichasPalette = FichasPalette(
     isDark = true,
-    dockBackground = Color(0xEB1C1C1E),
-    dockBorder = SoftHairlineDark,
-    hairline = SoftHairlineDark,
+    dockBackground = Color(0xCC1C1C1E),
+    dockBorder = DarkHairlineBorder,
+    hairline = DarkHairlineBorder,
+    separator = DarkSeparator,
+    surfaceElevated = DarkElevatedSurface,
+    segmentThumb = DarkSegmentThumb,
+    tertiaryInk = DarkTertiaryInk,
     high = PrioritySurfaceTokens(
-        container = HighCardDark,
-        border = HighCardBorderDark,
-        tray = HighTrayDark,
-        pillBackground = HighPillBgDark,
-        pillInk = HighPillInkDark,
-        contentInk = OffWhiteInk,
-        secondaryInk = Color(0xFFD6B9B5)
+        accent = IosRedDark,
+        container = DarkCardSurface,
+        border = DarkHairlineBorder,
+        tray = DarkElevatedSurface,
+        pillBackground = IosRedDark.copy(alpha = 0.16f),
+        pillInk = IosRedDark,
+        contentInk = DarkPrimaryInk,
+        secondaryInk = DarkSecondaryInk,
+        badgeTint = IosRedDark.copy(alpha = 0.18f)
     ),
     medium = PrioritySurfaceTokens(
-        container = MediumCardDark,
-        border = MediumCardBorderDark,
-        tray = MediumTrayDark,
-        pillBackground = MediumPillBgDark,
-        pillInk = MediumPillInkDark,
-        contentInk = OffWhiteInk,
-        secondaryInk = Color(0xFFD9CBA6)
+        accent = IosOrangeDark,
+        container = DarkCardSurface,
+        border = DarkHairlineBorder,
+        tray = DarkElevatedSurface,
+        pillBackground = IosOrangeDark.copy(alpha = 0.16f),
+        pillInk = IosOrangeDark,
+        contentInk = DarkPrimaryInk,
+        secondaryInk = DarkSecondaryInk,
+        badgeTint = IosOrangeDark.copy(alpha = 0.18f)
     ),
     low = PrioritySurfaceTokens(
-        container = LowCardDark,
-        border = LowCardBorderDark,
-        tray = LowTrayDark,
-        pillBackground = LowPillBgDark,
-        pillInk = LowPillInkDark,
-        contentInk = OffWhiteInk,
-        secondaryInk = Color(0xFFBCD4C4)
+        accent = IosGreenDark,
+        container = DarkCardSurface,
+        border = DarkHairlineBorder,
+        tray = DarkElevatedSurface,
+        pillBackground = IosGreenDark.copy(alpha = 0.16f),
+        pillInk = IosGreenDark,
+        contentInk = DarkPrimaryInk,
+        secondaryInk = DarkSecondaryInk,
+        badgeTint = IosGreenDark.copy(alpha = 0.18f)
     ),
     none = PrioritySurfaceTokens(
-        container = NoneCardDark,
-        border = NoneCardBorderDark,
-        tray = NoneTrayDark,
-        pillBackground = NonePillBgDark,
-        pillInk = NonePillInkDark,
-        contentInk = OffWhiteInk,
-        secondaryInk = SecondarySlateDark
+        accent = IosGrayDark,
+        container = DarkCardSurface,
+        border = DarkHairlineBorder,
+        tray = DarkElevatedSurface,
+        pillBackground = IosGrayDark.copy(alpha = 0.18f),
+        pillInk = IosGrayDark,
+        contentInk = DarkPrimaryInk,
+        secondaryInk = DarkSecondaryInk,
+        badgeTint = IosGrayDark.copy(alpha = 0.18f)
     ),
-    accentBlue = AppleBlueDark,
-    accentGreen = AppleGreen,
-    accentRed = AppleRed,
-    accentAmber = AppleAmber
+    accentBlue = IosBlueDark,
+    accentCyan = IosCyanDark,
+    accentGreen = IosGreenDark,
+    accentRed = IosRedDark,
+    accentAmber = IosOrangeDark,
+    accentGray = IosGrayDark
 )
 
-val LocalFichasPalette = staticCompositionLocalOf { LightFichasPalette }
+val LocalFichasPalette = staticCompositionLocalOf { DarkFichasPalette }
 
 private val LightColorScheme = lightColorScheme(
-    primary = CharcoalInk,
-    onPrimary = CrispWhite,
-    primaryContainer = SubtleFillLight,
-    onPrimaryContainer = CharcoalInk,
-    secondary = AppleBlue,
-    onSecondary = CrispWhite,
-    secondaryContainer = Color(0xFFE5F1FF),
-    onSecondaryContainer = Color(0xFF004080),
-    background = PorcelainBackground,
-    onBackground = CharcoalInk,
-    surface = CrispWhite,
-    onSurface = CharcoalInk,
-    surfaceVariant = SubtleFillLight,
-    onSurfaceVariant = SecondarySlate,
-    outline = SoftHairlineLight,
-    error = AppleRed,
-    onError = CrispWhite
+    primary = LightPrimaryInk,
+    onPrimary = LightCardSurface,
+    primaryContainer = LightElevatedSurface,
+    onPrimaryContainer = LightPrimaryInk,
+    secondary = IosBlueLight,
+    onSecondary = Color.White,
+    secondaryContainer = IosBlueLight.copy(alpha = 0.12f),
+    onSecondaryContainer = IosBlueLight,
+    background = LightGroupedBg,
+    onBackground = LightPrimaryInk,
+    surface = LightCardSurface,
+    onSurface = LightPrimaryInk,
+    surfaceVariant = LightElevatedSurface,
+    onSurfaceVariant = LightSecondaryInk,
+    outline = LightHairlineBorder,
+    error = IosRedLight,
+    onError = Color.White
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = OffWhiteInk,
-    onPrimary = CharcoalInk,
-    primaryContainer = ElevatedDarkSecondary,
-    onPrimaryContainer = OffWhiteInk,
-    secondary = AppleBlueDark,
-    onSecondary = CrispWhite,
-    secondaryContainer = Color(0xFF0A2E52),
-    onSecondaryContainer = Color(0xFFB8DAFF),
-    background = TrueBlackBackground,
-    onBackground = OffWhiteInk,
-    surface = ElevatedDark,
-    onSurface = OffWhiteInk,
-    surfaceVariant = ElevatedDarkSecondary,
-    onSurfaceVariant = SecondarySlateDark,
-    outline = SoftHairlineDark,
-    error = AppleRed,
-    onError = CrispWhite
+    primary = DarkPrimaryInk,
+    onPrimary = OledBlack,
+    primaryContainer = DarkElevatedSurface,
+    onPrimaryContainer = DarkPrimaryInk,
+    secondary = IosBlueDark,
+    onSecondary = Color.White,
+    secondaryContainer = IosBlueDark.copy(alpha = 0.16f),
+    onSecondaryContainer = IosBlueDark,
+    background = OledBlack,
+    onBackground = DarkPrimaryInk,
+    surface = DarkCardSurface,
+    onSurface = DarkPrimaryInk,
+    surfaceVariant = DarkElevatedSurface,
+    onSurfaceVariant = DarkSecondaryInk,
+    outline = DarkHairlineBorder,
+    error = IosRedDark,
+    onError = Color.White
 )
 
 val AppShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable

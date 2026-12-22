@@ -2,12 +2,17 @@ package com.example.ui.components
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,50 +20,46 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,8 +68,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,14 +76,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.DateHelper
 import com.example.data.DayChip
@@ -96,632 +93,743 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 fun shareTask(context: Context, task: TaskItem) {
-    val todayLabel = context.getString(R.string.label_today)
-    val tomorrowLabel = context.getString(R.string.label_tomorrow)
-    val builder = StringBuilder().apply {
-        append(task.title)
-        if (task.notes.isNotBlank()) {
-            append("\n").append(task.notes)
-        }
-        val dateText = DateHelper.formatShortDate(task.dueDate, todayLabel, tomorrowLabel)
-        if (dateText.isNotBlank() || task.dueTime.isNotBlank()) {
-            append("\n")
-            if (dateText.isNotBlank()) append(dateText)
-            if (dateText.isNotBlank() && task.dueTime.isNotBlank()) append(" · ")
-            if (task.dueTime.isNotBlank()) append(DateHelper.formatTime(task.dueTime))
-        }
+    val lines = buildList {
+        add(task.title)
+        if (task.notes.isNotBlank()) add(task.notes)
+        val meta = listOfNotNull(
+            task.dueDate.takeIf { it.isNotBlank() },
+            task.dueTime.takeIf { it.isNotBlank() }
+        ).joinToString(" · ")
+        if (meta.isNotBlank()) add(meta)
         if (task.subtasks.isNotEmpty()) {
-            append("\n")
+            add("")
             task.subtasks.forEach { step ->
-                append(if (step.done) "\n✓ " else "\n○ ").append(step.title)
+                add("${if (step.done) "[x]" else "[ ]"} ${step.title}")
             }
         }
     }
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        putExtra(Intent.EXTRA_TEXT, builder.toString())
+    val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, task.title)
+        putExtra(Intent.EXTRA_TEXT, lines.joinToString("\n"))
     }
-    context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.action_share)))
+    context.startActivity(Intent.createChooser(intent, context.getString(R.string.action_share)))
 }
 
+/**
+ * Minimalist Apple HIG neutral task card with priority expressed ONLY via
+ * the checkbox ring accent and a small indicator dot.
+ * Supports rubber-band horizontal swipe-to-complete (right) and swipe-to-delete (left).
+ */
 @Composable
 fun PriorityTaskCard(
     task: TaskItem,
     onCardClick: () -> Unit,
     onToggleComplete: () -> Unit,
-    onShareClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    isCompactPeek: Boolean = false,
-    onDeleteSwipe: (() -> Unit)? = null
+    onShareClick: () -> Unit = {},
+    onDeleteSwipe: (() -> Unit)? = null,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalFichasPalette.current
     val tokens = task.priorityEnum.surfaceTokens(palette)
-    val todayLabel = stringResource(R.string.label_today)
-    val tomorrowLabel = stringResource(R.string.label_tomorrow)
-    val formattedDate = DateHelper.formatShortDate(task.dueDate, todayLabel, tomorrowLabel)
     val formattedTime = DateHelper.formatTime(task.dueTime)
     val isOverdue = DateHelper.isOverdue(task.dueDate, task.completed)
 
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val offsetX = remember(task.id) { Animatable(0f) }
-    val swipeThresholdPx = with(density) { 88.dp.toPx() }
-    val maxSwipePx = with(density) { 128.dp.toPx() }
-    var triggeredHaptic by remember(task.id) { mutableStateOf(false) }
+    val swipeOffsetX = remember(task.id) { Animatable(0f) }
+    val thresholdPx = with(density) { 82.dp.toPx() }
+    val maxDragPx = with(density) { 126.dp.toPx() }
+    var triggeredThresholdHaptic by remember(task.id) { mutableStateOf(false) }
 
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.972f else 1f,
-        animationSpec = SettlePhysics.TactileBounce,
-        label = "card_press_scale"
-    )
+    val cardShape = RoundedCornerShape(20.dp)
+    val revealFraction = (abs(swipeOffsetX.value) / thresholdPx).coerceIn(0f, 1f)
+    val isSwipingRight = swipeOffsetX.value > 0f
+    val isSwipingLeft = swipeOffsetX.value < 0f && onDeleteSwipe != null
 
-    val cardAlpha = if (task.completed) 0.62f else 1f
-    val cardShape = RoundedCornerShape(30.dp)
-    val specularRim = Brush.linearGradient(
-        colors = if (palette.isDark) {
-            listOf(Color.White.copy(alpha = 0.22f), tokens.border.copy(alpha = 0.55f), tokens.border)
-        } else {
-            listOf(Color.White.copy(alpha = 0.85f), tokens.border.copy(alpha = 0.65f), tokens.border)
+    val metaParts = buildList {
+        if (task.listName.isNotBlank()) add(task.listName)
+        if (formattedTime.isNotBlank()) add(formattedTime)
+        if (task.subtasks.isNotEmpty()) {
+            add("${task.completedSubtasksCount}/${task.subtasks.size}")
         }
-    )
-
-    val enableSwipe = !isCompactPeek && onDeleteSwipe != null
-    val dragProgress = (abs(offsetX.value) / swipeThresholdPx).coerceIn(0f, 1f)
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
+            .clip(cardShape)
     ) {
-        // Tactile reveal actions behind card when swiping horizontally
-        if (enableSwipe && abs(offsetX.value) > 4f) {
-            val isSwipingRight = offsetX.value > 0f
-            val revealColor = if (isSwipingRight) palette.accentGreen.copy(alpha = 0.20f + 0.14f * dragProgress)
-            else palette.accentRed.copy(alpha = 0.20f + 0.14f * dragProgress)
-            val iconScale = 0.82f + 0.28f * dragProgress
-
-            Row(
+        if (abs(swipeOffsetX.value) > 4f) {
+            val revealColor = when {
+                isSwipingRight -> palette.accentGreen.copy(alpha = 0.22f + 0.65f * revealFraction)
+                isSwipingLeft -> palette.accentRed.copy(alpha = 0.22f + 0.65f * revealFraction)
+                else -> Color.Transparent
+            }
+            Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .clip(cardShape)
-                    .background(revealColor)
+                    .background(revealColor, cardShape)
                     .padding(horizontal = 24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (isSwipingRight) Arrangement.Start else Arrangement.End
+                contentAlignment = if (isSwipingRight) Alignment.CenterStart else Alignment.CenterEnd
             ) {
-                Box(
+                Icon(
+                    imageVector = if (isSwipingRight) Icons.Rounded.Check else Icons.Outlined.DeleteOutline,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.5f + 0.5f * revealFraction),
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(24.dp)
                         .graphicsLayer {
-                            scaleX = iconScale
-                            scaleY = iconScale
+                            val s = 0.78f + 0.30f * revealFraction
+                            scaleX = s
+                            scaleY = s
                         }
-                        .clip(CircleShape)
-                        .background(if (isSwipingRight) palette.accentGreen else palette.accentRed),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isSwipingRight) Icons.Rounded.Check else Icons.Outlined.DeleteOutline,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                )
             }
         }
 
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-                .alpha(cardAlpha)
-                .shadow(
-                    elevation = if (isCompactPeek) 2.dp else 6.dp,
-                    shape = cardShape,
-                    ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.32f else 0.07f),
-                    spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.32f else 0.07f)
-                )
-                .clip(cardShape)
-                .then(
-                    if (enableSwipe) {
-                        Modifier.draggable(
-                            orientation = Orientation.Horizontal,
-                            state = rememberDraggableState { delta ->
-                                val next = (offsetX.value + delta * 0.85f)
-                                    .coerceIn(-maxSwipePx, maxSwipePx)
-                                if (abs(next) >= swipeThresholdPx && !triggeredHaptic) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    triggeredHaptic = true
-                                } else if (abs(next) < swipeThresholdPx * 0.85f) {
-                                    triggeredHaptic = false
-                                }
-                                scope.launch { offsetX.snapTo(next) }
-                            },
-                            onDragStopped = {
-                                val finalX = offsetX.value
-                                triggeredHaptic = false
-                                if (finalX >= swipeThresholdPx) {
-                                    onToggleComplete()
-                                    scope.launch {
-                                        offsetX.animateTo(0f, SettlePhysics.SpatialSpring)
-                                    }
-                                } else if (finalX <= -swipeThresholdPx && onDeleteSwipe != null) {
-                                    scope.launch {
-                                        offsetX.animateTo(-maxSwipePx * 1.4f, SettlePhysics.SpatialSpring)
-                                        onDeleteSwipe()
-                                    }
-                                } else {
-                                    scope.launch {
-                                        offsetX.animateTo(0f, SettlePhysics.SpatialSpring)
-                                    }
-                                }
+                .offset { IntOffset(swipeOffsetX.value.roundToInt(), 0) }
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        scope.launch {
+                            val next = swipeOffsetX.value + delta
+                            val clamped = when {
+                                next > 0f -> next.coerceAtMost(maxDragPx)
+                                onDeleteSwipe != null -> next.coerceAtLeast(-maxDragPx)
+                                else -> 0f
                             }
-                        )
-                    } else Modifier
-                )
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onCardClick()
+                            swipeOffsetX.snapTo(clamped)
+                            val crossed = abs(clamped) >= thresholdPx
+                            if (crossed && !triggeredThresholdHaptic) {
+                                triggeredThresholdHaptic = true
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            } else if (!crossed && triggeredThresholdHaptic) {
+                                triggeredThresholdHaptic = false
+                            }
+                        }
+                    },
+                    onDragStopped = {
+                        val finalOffset = swipeOffsetX.value
+                        triggeredThresholdHaptic = false
+                        when {
+                            finalOffset >= thresholdPx -> {
+                                onToggleComplete()
+                                scope.launch { swipeOffsetX.animateTo(0f, SettlePhysics.SpatialSpring) }
+                            }
+                            onDeleteSwipe != null && finalOffset <= -thresholdPx -> {
+                                onDeleteSwipe()
+                                scope.launch { swipeOffsetX.animateTo(0f, SettlePhysics.SpatialSpring) }
+                            }
+                            else -> {
+                                scope.launch { swipeOffsetX.animateTo(0f, SettlePhysics.TactileBounce) }
+                            }
+                        }
                     }
                 )
+                .springClickable(pressedScale = 0.98f, onClick = onCardClick)
+                .alpha(if (task.completed) 0.55f else 1f)
                 .testTag("task_card_${task.id}"),
             shape = cardShape,
-            color = tokens.container,
-            border = BorderStroke(1.dp, specularRim)
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, palette.hairline),
+            shadowElevation = if (palette.isDark) 0.dp else 1.dp
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (palette.isDark) 0.06f else 0.30f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-                    .padding(horizontal = 18.dp, vertical = if (isCompactPeek) 14.dp else 18.dp)
+                    .padding(horizontal = 16.dp, vertical = if (compact) 14.dp else 16.dp),
+                verticalAlignment = Alignment.Top
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
+                CircularCheckButton(
+                    checked = task.completed,
+                    ringColor = if (task.completed) palette.accentGray else tokens.accent,
+                    onClick = onToggleComplete,
+                    modifier = Modifier
+                        .offset(y = (-10).dp, x = (-10).dp)
+                        .testTag("task_check_${task.id}")
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 0.dp)
                 ) {
-                    CircularCheckButton(
-                        checked = task.completed,
-                        tint = tokens.contentInk,
-                        fillColor = tokens.contentInk,
-                        checkColor = if (palette.isDark) Color(0xFF1C1C1E) else Color.White,
-                        onClick = onToggleComplete,
-                        modifier = Modifier
-                            .padding(top = 0.dp)
-                            .testTag("toggle_task_${task.id}")
+                    Text(
+                        text = task.title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None
+                        ),
+                        color = if (task.completed) palette.tertiaryInk else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
 
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Column(modifier = Modifier.weight(1f).padding(top = 6.dp)) {
+                    if (!compact && task.notes.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = task.title,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = 19.sp,
-                                lineHeight = 24.sp
-                            ),
-                            color = tokens.contentInk,
-                            maxLines = if (isCompactPeek) 1 else 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None
+                            text = task.notes,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (!isCompactPeek && task.notes.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = task.notes,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = tokens.secondaryInk,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
 
-                    IconButton(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onShareClick()
-                        },
-                        modifier = Modifier.testTag("share_task_${task.id}")
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(tokens.contentInk.copy(alpha = 0.08f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Share,
-                                contentDescription = stringResource(R.string.action_share),
-                                tint = tokens.contentInk,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (!isCompactPeek) {
-                    if (formattedDate.isNotBlank() || formattedTime.isNotBlank()) {
+                    if (!compact) {
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(
-                            modifier = Modifier.padding(start = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            if (formattedDate.isNotBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CalendarToday,
-                                        contentDescription = null,
-                                        tint = if (isOverdue) palette.accentRed else tokens.secondaryInk,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = formattedDate,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (isOverdue) palette.accentRed else tokens.secondaryInk
-                                    )
-                                }
-                            }
-                            if (formattedTime.isNotBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Schedule,
-                                        contentDescription = null,
-                                        tint = tokens.secondaryInk,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = formattedTime,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = tokens.secondaryInk
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Concentric inner translucent pill tray (R_inner = 30 - 14 = 16dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(tokens.tray)
-                            .border(
-                                width = 0.75.dp,
-                                color = Color.White.copy(alpha = if (palette.isDark) 0.08f else 0.65f),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = task.listName,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = tokens.secondaryInk,
+                                text = metaParts.joinToString("  ·  ").ifEmpty {
+                                    stringResource(R.string.label_default_list)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isOverdue) palette.accentRed else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
-                            if (task.subtasks.isNotEmpty()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.CheckCircle,
-                                        contentDescription = null,
-                                        tint = tokens.secondaryInk,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "${task.completedSubtasksCount}/${task.subtasks.size}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = tokens.secondaryInk
-                                    )
-                                }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(tokens.accent)
+                                )
+                                Text(
+                                    text = stringResource(task.priorityEnum.labelRes),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(tokens.pillBackground)
-                                .padding(horizontal = 12.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = stringResource(task.priorityEnum.labelRes),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = tokens.pillInk
-                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Compact completed row without heavy card chrome, matching iOS Reminders completed section.
+ */
+@Composable
+fun CompletedTaskRow(
+    task: TaskItem,
+    onClick: () -> Unit,
+    onToggleComplete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalFichasPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CircularCheckButton(
+            checked = true,
+            ringColor = palette.accentGray,
+            onClick = onToggleComplete,
+            visualSize = 22.dp,
+            modifier = Modifier.testTag("task_check_${task.id}")
+        )
+        Spacer(modifier = Modifier.width(2.dp))
+        Text(
+            text = task.title,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                textDecoration = TextDecoration.LineThrough
+            ),
+            color = palette.tertiaryInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
 @Composable
 fun CircularCheckButton(
     checked: Boolean,
-    tint: Color,
-    fillColor: Color,
-    checkColor: Color,
+    ringColor: Color,
     onClick: () -> Unit,
+    visualSize: Dp = 24.dp,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalFichasPalette.current
     val haptics = LocalHapticFeedback.current
-    val description = stringResource(
-        if (checked) R.string.cd_toggle_incomplete else R.string.cd_toggle_complete
+    var burstTrigger by remember { mutableIntStateOf(0) }
+    val scale by animateFloatAsState(
+        targetValue = if (checked) 1.08f else 1f,
+        animationSpec = SettlePhysics.BouncyPop,
+        label = "check_scale"
     )
-    val checkScale by animateFloatAsState(
-        targetValue = if (checked) 1f else 0.92f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "check_pop"
+    val bgColor by animateColorAsState(
+        targetValue = if (checked) ringColor else Color.Transparent,
+        animationSpec = tween(180),
+        label = "check_bg"
     )
-    IconButton(
-        onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onClick()
-        },
-        modifier = modifier.semantics { contentDescription = description }
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable {
+                if (!checked) {
+                    burstTrigger += 1
+                }
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            },
+        contentAlignment = Alignment.Center
     ) {
-        val bg by animateColorAsState(
-            targetValue = if (checked) fillColor else Color.Transparent,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-            label = "check_bg"
+        CompletionBurstEffect(
+            burstTrigger = burstTrigger,
+            accentColor = ringColor,
+            size = visualSize * 2.15f
         )
         Box(
             modifier = Modifier
-                .size(24.dp)
+                .size(visualSize)
                 .graphicsLayer {
-                    scaleX = checkScale
-                    scaleY = checkScale
+                    scaleX = scale
+                    scaleY = scale
                 }
                 .clip(CircleShape)
-                .background(bg)
+                .background(bgColor)
                 .border(
-                    width = 1.8.dp,
-                    color = if (checked) fillColor else tint.copy(alpha = 0.55f),
+                    width = if (checked) 0.dp else 2.dp,
+                    color = if (checked) Color.Transparent else ringColor,
                     shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
         ) {
-            if (checked) {
+            AnimatedVisibility(
+                visible = checked,
+                enter = scaleIn(
+                    initialScale = 0.25f,
+                    animationSpec = spring(
+                        dampingRatio = 0.55f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ) + fadeIn(tween(120)),
+                exit = scaleOut(targetScale = 0.2f, animationSpec = tween(120)) + fadeOut(tween(100))
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = checkColor,
-                    modifier = Modifier.size(15.dp)
+                    contentDescription = stringResource(R.string.cd_toggle_incomplete),
+                    tint = if (palette.isDark) Color(0xFF000000) else Color.White,
+                    modifier = Modifier.size(visualSize * 0.6f)
                 )
             }
         }
     }
 }
 
+/**
+ * Clean Apple-style horizontal week selector with discrete priority dots beneath days that have tasks.
+ */
 @Composable
 fun DayPillStrip(
     days: List<DayChip>,
-    selectedIso: String,
-    onSelectIso: (String) -> Unit,
-    includeAllPill: Boolean = true,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
-    onAccentColor: Color = MaterialTheme.colorScheme.onPrimary,
-    unselectedBg: Color = MaterialTheme.colorScheme.surface,
-    unselectedText: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    selectedDateIso: String,
+    dotsByDate: Map<String, Color>,
+    onSelectDate: (String) -> Unit,
+    onCalendarClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    LazyRow(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    val palette = LocalFichasPalette.current
+    val haptics = LocalHapticFeedback.current
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.Top
     ) {
-        if (includeAllPill) {
-            item(key = "all_dates") {
-                val selected = selectedIso.isEmpty()
-                val bg by animateColorAsState(
-                    targetValue = if (selected) accentColor else unselectedBg,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "all_pill_bg"
+        LazyRow(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(0.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            items(days, key = { it.isoDate }) { day ->
+                val selected = selectedDateIso == day.isoDate
+                val dotColor = dotsByDate[day.isoDate]
+
+                val circleBg by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "day_circle_bg"
                 )
-                Box(
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurface,
+                    animationSpec = tween(180),
+                    label = "day_text"
+                )
+                val dayNameColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(180),
+                    label = "day_name"
+                )
+
+                val pillScale by animateFloatAsState(
+                    targetValue = if (selected) 1.05f else 1f,
+                    animationSpec = SettlePhysics.BouncyPop,
+                    label = "day_pill_scale"
+                )
+                val dotScale by animateFloatAsState(
+                    targetValue = if (dotColor != null && !selected) 1f else 0f,
+                    animationSpec = SettlePhysics.BouncyPop,
+                    label = "day_dot_scale"
+                )
+
+                Column(
                     modifier = Modifier
+                        .widthIn(min = 48.dp)
                         .minimumInteractiveComponentSize()
-                        .height(48.dp)
-                        .springClickable(pressedScale = 0.94f) { onSelectIso("") }
-                        .clip(RoundedCornerShape(50))
-                        .background(bg)
-                        .border(
-                            width = if (selected) 0.dp else 1.dp,
-                            color = if (selected) Color.Transparent else MaterialTheme.colorScheme.outline,
-                            shape = RoundedCornerShape(50)
-                        )
-                        .padding(horizontal = 16.dp)
-                        .testTag("date_pill_all"),
-                    contentAlignment = Alignment.Center
+                        .springClickable(pressedScale = 0.90f) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            // Tapping the already-selected day toggles showing all dates
+                            onSelectDate(if (selected) "" else day.isoDate)
+                        }
+                        .testTag("date_pill_${day.isoDate}"),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = stringResource(R.string.label_all_dates),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) onAccentColor else unselectedText
+                    Box(
+                        modifier = Modifier
+                            .size(width = 44.dp, height = 54.dp)
+                            .graphicsLayer {
+                                scaleX = pillScale
+                                scaleY = pillScale
+                            }
+                            .clip(CircleShape)
+                            .background(circleBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = day.dayShort,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = dayNameColor
+                            )
+                            Spacer(modifier = Modifier.height(1.dp))
+                            Text(
+                                text = day.dayNumber,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                ),
+                                color = textColor
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .graphicsLayer {
+                                scaleX = dotScale
+                                scaleY = dotScale
+                                alpha = dotScale
+                            }
+                            .clip(CircleShape)
+                            .background(dotColor ?: Color.Transparent)
                     )
                 }
             }
         }
 
-        items(days, key = { it.isoDate }) { day ->
-            val selected = selectedIso == day.isoDate
-            val bg by animateColorAsState(
-                targetValue = if (selected) accentColor else unselectedBg,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "day_pill_bg"
-            )
-            val widthPadding by animateDpAsState(
-                targetValue = if (selected) 16.dp else 14.dp,
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                label = "day_pill_pad"
-            )
+        Spacer(modifier = Modifier.width(4.dp))
+
+        Box(
+            modifier = Modifier
+                .size(width = 48.dp, height = 54.dp)
+                .clip(CircleShape)
+                .springClickable(pressedScale = 0.90f) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCalendarClick()
+                }
+                .testTag("open_calendar_button"),
+            contentAlignment = Alignment.Center
+        ) {
             Box(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .height(48.dp)
-                    .springClickable(pressedScale = 0.94f) { onSelectIso(day.isoDate) }
-                    .clip(RoundedCornerShape(50))
-                    .background(bg)
-                    .border(
-                        width = if (selected) 0.dp else 1.dp,
-                        color = if (selected) Color.Transparent else MaterialTheme.colorScheme.outline,
-                        shape = RoundedCornerShape(50)
-                    )
-                    .padding(horizontal = widthPadding)
-                    .testTag("date_pill_${day.isoDate}"),
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, palette.hairline, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = if (day.isToday) stringResource(R.string.label_today) else day.dayShort,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (selected || day.isToday) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = if (selected) onAccentColor else unselectedText,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = day.dayNumber,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) onAccentColor else MaterialTheme.colorScheme.onSurface
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.CalendarMonth,
+                    contentDescription = stringResource(R.string.cd_open_calendar),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
 }
 
-private data class DockItem(
-    val tab: FichasTab,
-    val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val testTag: String
-)
-
+/**
+ * Floating Apple Liquid Glass Tab Bar with fixed 4 tabs:
+ * Hoy · Listas · Resumen · Ajustes
+ */
 @Composable
 fun FloatingPillBottomBar(
     selectedTab: FichasTab,
     onSelectTab: (FichasTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val items = remember {
-        listOf(
-            DockItem(FichasTab.TODAY, R.string.nav_today, Icons.Rounded.Home, Icons.Outlined.Home, "nav_today"),
-            DockItem(FichasTab.LISTS, R.string.nav_lists, Icons.Rounded.Checklist, Icons.Outlined.Checklist, "nav_lists"),
-            DockItem(FichasTab.SUMMARY, R.string.nav_summary, Icons.Rounded.BarChart, Icons.Outlined.BarChart, "nav_summary"),
-            DockItem(FichasTab.SETTINGS, R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
-        )
-    }
+    val palette = LocalFichasPalette.current
+    val items = listOf(
+        Triple(FichasTab.TODAY, R.string.nav_today, Icons.Rounded.CalendarToday to Icons.Outlined.CalendarToday),
+        Triple(FichasTab.LISTS, R.string.nav_lists, Icons.Rounded.FormatListBulleted to Icons.Outlined.FormatListBulleted),
+        Triple(FichasTab.SUMMARY, R.string.nav_summary, Icons.Rounded.Analytics to Icons.Outlined.Analytics),
+        Triple(FichasTab.SETTINGS, R.string.nav_settings, Icons.Rounded.Settings to Icons.Outlined.Settings)
+    )
+    val dockShape = RoundedCornerShape(36.dp)
+
+    val selectedIndex = items.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = SettlePhysics.IndicatorSpring,
+        label = "dock_sliding_index"
+    )
+    val pillColor = if (palette.isDark) Color(0x26FFFFFF) else Color(0x14000000)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 22.dp, vertical = 12.dp),
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        // True Liquid Glass floating capsule dock with specular rim
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
-                .liquidGlassSurface(shape = RoundedCornerShape(34.dp), elevation = 14.dp)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .widthIn(max = 380.dp)
+                .fillMaxWidth()
+                .height(64.dp)
+                .liquidGlassSurface(shape = dockShape, elevation = 18.dp)
+                .glassSheenOnEnter(key = "dock_sheen", delayMs = 220L)
+                .padding(horizontal = 6.dp, vertical = 5.dp)
         ) {
-            items.forEach { item ->
-                val selected = selectedTab == item.tab
-                val bg by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    animationSpec = spring(
-                        dampingRatio = 0.78f,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    label = "dock_bg"
-                )
-                val iconTint by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+            val tabWidth = maxWidth / items.size.toFloat()
+            val density = LocalDensity.current
+
+            // Sliding translucent capsule indicator
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(tabWidth)
+                    .offset {
+                        IntOffset(
+                            x = with(density) { (tabWidth * animatedIndex).toPx() }.roundToInt(),
+                            y = 0
+                        )
+                    }
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(pillColor)
+                    .border(
+                        width = 0.6.dp,
+                        color = if (palette.isDark) Color(0x1FFFFFFF) else Color(0x14000000),
+                        shape = RoundedCornerShape(30.dp)
+                    )
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { (tab, labelRes, iconPair) ->
+                    val selected = selectedTab == tab
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(180),
+                        label = "tab_tint_${tab.name}"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.12f else 0.96f,
+                        animationSpec = SettlePhysics.BouncyPop,
+                        label = "tab_icon_scale_${tab.name}"
+                    )
+                    val iconLift by animateFloatAsState(
+                        targetValue = if (selected) -1.5f else 0f,
+                        animationSpec = SettlePhysics.BouncyPop,
+                        label = "tab_icon_lift_${tab.name}"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(30.dp))
+                            .springClickable(pressedScale = 0.91f) { onSelectTab(tab) }
+                            .testTag("nav_tab_${tab.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) iconPair.first else iconPair.second,
+                                contentDescription = stringResource(labelRes),
+                                tint = tint,
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                        translationY = iconLift.dp.toPx()
+                                    }
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = tint,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Native iOS-style Segmented Control with smoothly sliding spring thumb.
+ */
+@Composable
+fun <T> IosSegmentedControl(
+    options: List<T>,
+    selectedOption: T,
+    onSelect: (T) -> Unit,
+    labelProvider: @Composable (T) -> String,
+    leadingDotColor: ((T) -> Color?)? = null,
+    testTagPrefix: String = "segment",
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalFichasPalette.current
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val selectedIndex = options.indexOf(selectedOption).coerceAtLeast(0)
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = SettlePhysics.IndicatorSpring,
+        label = "seg_sliding_index"
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (palette.isDark) Color(0xFF1C1C1E) else palette.surfaceElevated)
+            .border(1.dp, palette.hairline, RoundedCornerShape(12.dp))
+            .padding(3.dp)
+    ) {
+        val segmentWidth = if (options.isEmpty()) 0.dp else maxWidth / options.size.toFloat()
+
+        // Single sliding iOS thumb
+        if (options.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .width(segmentWidth)
+                    .height(36.dp)
+                    .offset {
+                        IntOffset(
+                            x = with(density) { (segmentWidth * animatedIndex).toPx() }.roundToInt(),
+                            y = 0
+                        )
+                    }
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(palette.segmentThumb)
+                    .border(
+                        width = 0.5.dp,
+                        color = if (palette.isDark) Color(0x1FFFFFFF) else Color(0x10000000),
+                        shape = RoundedCornerShape(9.dp)
+                    )
+            )
+        }
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            options.forEach { option ->
+                val selected = option == selectedOption
+                val dotColor = leadingDotColor?.invoke(option)
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                    label = "dock_tint"
+                    animationSpec = tween(160),
+                    label = "seg_text_color"
                 )
-                val hPad by animateDpAsState(
-                    targetValue = if (selected) 18.dp else 13.dp,
-                    animationSpec = spring(
-                        dampingRatio = 0.78f,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    label = "dock_pad"
-                )
+
                 Box(
                     modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
                         .minimumInteractiveComponentSize()
-                        .height(48.dp)
-                        .springClickable(pressedScale = 0.92f) { onSelectTab(item.tab) }
-                        .clip(CircleShape)
-                        .background(bg)
-                        .padding(horizontal = hPad)
-                        .testTag(item.testTag),
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(option)
+                        }
+                        .testTag("${testTagPrefix}_${option.toString().lowercase()}"),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(
-                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                            contentDescription = stringResource(item.labelRes),
-                            tint = iconTint,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        if (selected) {
-                            Text(
-                                text = stringResource(item.labelRes),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = iconTint,
-                                maxLines = 1
+                        AnimatedVisibility(
+                            visible = selected && dotColor != null,
+                            enter = scaleIn(
+                                initialScale = 0.2f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.55f,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            ) + fadeIn(tween(120)),
+                            exit = scaleOut(targetScale = 0.2f, animationSpec = tween(100)) + fadeOut(tween(100))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor ?: Color.Transparent)
                             )
                         }
+                        Text(
+                            text = labelProvider(option),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -736,22 +844,22 @@ fun UserInitialAvatar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptics = LocalHapticFeedback.current
-    val initial = remember(displayName, email) {
-        val source = displayName.ifBlank { email }.trim()
-        source.firstOrNull()?.uppercaseChar()?.toString() ?: "S"
-    }
-    IconButton(
-        onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onClick()
-        },
-        modifier = modifier.testTag("profile_avatar_button")
+    val palette = LocalFichasPalette.current
+    val initial = (displayName.ifBlank { email }.firstOrNull() ?: 'S').uppercaseChar().toString()
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .springClickable(pressedScale = 0.90f, onClick = onClick)
+            .testTag("profile_avatar_button"),
+        contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .liquidGlassSurface(shape = CircleShape, elevation = 4.dp),
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, palette.hairline, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -769,9 +877,10 @@ fun EmptyDeckState(
     title: String,
     body: String,
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
+    onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalFichasPalette.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -780,45 +889,54 @@ fun EmptyDeckState(
     ) {
         Box(
             modifier = Modifier
-                .size(68.dp)
-                .liquidGlassSurface(shape = RoundedCornerShape(22.dp), elevation = 6.dp),
+                .size(64.dp)
+                .staggeredEntrance(index = 0, key = title, initialScale = 0.80f)
+                .clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, palette.hairline, RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(28.dp)
             )
         }
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onBackground
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.staggeredEntrance(index = 1, key = title)
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = body,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.staggeredEntrance(index = 2, key = title)
         )
-        if (actionLabel != null && onAction != null) {
-            Spacer(modifier = Modifier.height(22.dp))
-            Box(
+        if (actionLabel != null && onActionClick != null) {
+            Spacer(modifier = Modifier.height(18.dp))
+            Surface(
                 modifier = Modifier
-                    .springClickable(pressedScale = 0.94f, onClick = onAction)
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.primary)
-                    .padding(horizontal = 24.dp, vertical = 14.dp)
-                    .testTag("empty_state_action_button")
+                    .height(48.dp)
+                    .springClickable(pressedScale = 0.94f, onClick = onActionClick),
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
             ) {
-                Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
+                Box(
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
     }

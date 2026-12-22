@@ -2,74 +2,40 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Light Apple-inspired serene canvas
-val PorcelainBackground = Color(0xFFF5F5F7)
-val CrispWhite = Color(0xFFFFFFFF)
-val SoftHairlineLight = Color(0xFFE5E5EA)
-val SubtleFillLight = Color(0xFFEEEEF1)
-val CharcoalInk = Color(0xFF1C1C1E)
-val SecondarySlate = Color(0xFF636366)
-val TertiarySlate = Color(0xFF8E8E93)
-val AppleBlue = Color(0xFF007AFF)
-val AppleRed = Color(0xFFFF3B30)
-val AppleGreen = Color(0xFF34C759)
-val AppleAmber = Color(0xFFFF9F0A)
+// --- Dark Mode: Pure OLED Apple HIG ---
+val OledBlack = Color(0xFF000000)
+val DarkCardSurface = Color(0xFF1C1C1E)
+val DarkElevatedSurface = Color(0xFF2C2C2E)
+val DarkSegmentThumb = Color(0xFF48484A)
+val DarkHairlineBorder = Color(0x14FFFFFF) // rgba(255,255,255,0.08)
+val DarkSeparator = Color(0xFF38383A)
+val DarkPrimaryInk = Color(0xFFFFFFFF)
+val DarkSecondaryInk = Color(0x99FFFFFF) // 60% white
+val DarkTertiaryInk = Color(0x66FFFFFF)  // 40% white
 
-// Light priority card palette (refined muted Apple pastels)
-val HighCardLight = Color(0xFFFFDAD4)
-val HighCardBorderLight = Color(0xFFF4C1B8)
-val HighTrayLight = Color(0xB8FFFFFF)
-val HighPillBgLight = Color(0xFFFFF5F3)
-val HighPillInkLight = Color(0xFFA63227)
+// Dark iOS system accents (used strictly for dots, rings, thin bars & icon badges)
+val IosRedDark = Color(0xFFFF453A)
+val IosOrangeDark = Color(0xFFFF9F0A)
+val IosGreenDark = Color(0xFF30D158)
+val IosBlueDark = Color(0xFF0A84FF)
+val IosCyanDark = Color(0xFF32ADE6)
+val IosGrayDark = Color(0xFF8E8E93)
 
-val MediumCardLight = Color(0xFFFFF1C9)
-val MediumCardBorderLight = Color(0xFFF2DDA0)
-val MediumTrayLight = Color(0xB8FFFFFF)
-val MediumPillBgLight = Color(0xFFFFFBF0)
-val MediumPillInkLight = Color(0xFF7A5200)
+// --- Light Mode: Clean Neutral Apple HIG ---
+val LightGroupedBg = Color(0xFFF2F2F7)
+val LightCardSurface = Color(0xFFFFFFFF)
+val LightElevatedSurface = Color(0xFFE9E9EE)
+val LightSegmentThumb = Color(0xFFFFFFFF)
+val LightHairlineBorder = Color(0x14000000) // rgba(0,0,0,0.08)
+val LightSeparator = Color(0xFFC6C6C8)
+val LightPrimaryInk = Color(0xFF000000)
+val LightSecondaryInk = Color(0x99000000) // 60% black
+val LightTertiaryInk = Color(0x66000000)  // 40% black
 
-val LowCardLight = Color(0xFFD8F0DF)
-val LowCardBorderLight = Color(0xFFBCDEC7)
-val LowTrayLight = Color(0xB8FFFFFF)
-val LowPillBgLight = Color(0xFFF2FBF5)
-val LowPillInkLight = Color(0xFF1D5B34)
-
-val NoneCardLight = Color(0xFFFFFFFF)
-val NoneCardBorderLight = Color(0xFFE5E5EA)
-val NoneTrayLight = Color(0xFFF5F5F7)
-val NonePillBgLight = Color(0xFFEEEEF1)
-val NonePillInkLight = Color(0xFF48484A)
-
-// Dark Apple-inspired canvas
-val TrueBlackBackground = Color(0xFF0A0A0C)
-val ElevatedDark = Color(0xFF1C1C1E)
-val ElevatedDarkSecondary = Color(0xFF2C2C2E)
-val SoftHairlineDark = Color(0xFF38383A)
-val OffWhiteInk = Color(0xFFF5F5F7)
-val SecondarySlateDark = Color(0xFFAEAEB2)
-val AppleBlueDark = Color(0xFF0A84FF)
-
-// Dark priority card palette (deep muted jewel surfaces)
-val HighCardDark = Color(0xFF4A2522)
-val HighCardBorderDark = Color(0xFF6B3632)
-val HighTrayDark = Color(0x52000000)
-val HighPillBgDark = Color(0xFF6E3530)
-val HighPillInkDark = Color(0xFFFFDAD4)
-
-val MediumCardDark = Color(0xFF443618)
-val MediumCardBorderDark = Color(0xFF655023)
-val MediumTrayDark = Color(0x52000000)
-val MediumPillBgDark = Color(0xFF664F20)
-val MediumPillInkDark = Color(0xFFFFE8A3)
-
-val LowCardDark = Color(0xFF1E3A29)
-val LowCardBorderDark = Color(0xFF2E593F)
-val LowTrayDark = Color(0x52000000)
-val LowPillBgDark = Color(0xFF2A543B)
-val LowPillInkDark = Color(0xFFC4EAD0)
-
-val NoneCardDark = Color(0xFF1C1C1E)
-val NoneCardBorderDark = Color(0xFF38383A)
-val NoneTrayDark = Color(0xFF2C2C2E)
-val NonePillBgDark = Color(0xFF3A3A3C)
-val NonePillInkDark = Color(0xFFE5E5EA)
+// Light iOS system accents
+val IosRedLight = Color(0xFFFF3B30)
+val IosOrangeLight = Color(0xFFFF9500)
+val IosGreenLight = Color(0xFF34C759)
+val IosBlueLight = Color(0xFF007AFF)
+val IosCyanLight = Color(0xFF32ADE6)
+val IosGrayLight = Color(0xFF8E8E93)

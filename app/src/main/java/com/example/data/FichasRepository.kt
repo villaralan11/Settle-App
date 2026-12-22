@@ -163,7 +163,7 @@ class FichasRepository(
         return if (trimmed.matches(Regex("^\\d{2}:\\d{2}$"))) trimmed else ""
     }
 
-    suspend fun createTask(
+    fun createTask(
         title: String,
         notes: String,
         priority: TaskPriority,
@@ -171,7 +171,8 @@ class FichasRepository(
         listName: String,
         dueDate: String,
         dueTime: String,
-        subtasks: List<SubtaskItem>
+        subtasks: List<SubtaskItem>,
+        onServerError: (Exception) -> Unit = {}
     ): Result<String> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/tasks"
         return try {
@@ -203,17 +204,18 @@ class FichasRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            docRef.set(payload).await()
+            docRef.set(payload).addOnFailureListener { e ->
+                handleFirestoreError(e, OperationType.CREATE, docPath)
+                onServerError(e)
+            }
             Result.success(docRef.id)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
         }
     }
 
-    suspend fun updateTask(
+    fun updateTask(
         taskId: String,
         title: String,
         notes: String,
@@ -223,7 +225,8 @@ class FichasRepository(
         listName: String,
         dueDate: String,
         dueTime: String,
-        subtasks: List<SubtaskItem>
+        subtasks: List<SubtaskItem>,
+        onServerError: (Exception) -> Unit = {}
     ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/tasks/$taskId"
         return try {
@@ -255,17 +258,22 @@ class FichasRepository(
                     "subtasks" to cleanSubtasks,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            ).addOnFailureListener { e ->
+                handleFirestoreError(e, OperationType.UPDATE, docPath)
+                onServerError(e)
+            }
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
     }
 
-    suspend fun toggleTaskCompleted(taskId: String, completed: Boolean): Result<Unit> {
+    fun toggleTaskCompleted(
+        taskId: String,
+        completed: Boolean,
+        onServerError: (Exception) -> Unit = {}
+    ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/tasks/$taskId"
         return try {
             val uid = requireUserId()
@@ -277,17 +285,22 @@ class FichasRepository(
                     "completed" to completed,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            ).addOnFailureListener { e ->
+                handleFirestoreError(e, OperationType.UPDATE, docPath)
+                onServerError(e)
+            }
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
     }
 
-    suspend fun updateSubtasks(taskId: String, subtasks: List<SubtaskItem>): Result<Unit> {
+    fun updateSubtasks(
+        taskId: String,
+        subtasks: List<SubtaskItem>,
+        onServerError: (Exception) -> Unit = {}
+    ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/tasks/$taskId"
         return try {
             val uid = requireUserId()
@@ -303,34 +316,89 @@ class FichasRepository(
                     "subtasks" to cleanSubtasks,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            ).addOnFailureListener { e ->
+                handleFirestoreError(e, OperationType.UPDATE, docPath)
+                onServerError(e)
+            }
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
     }
 
-    suspend fun deleteTask(taskId: String): Result<Unit> {
+    fun deleteTask(
+        taskId: String,
+        onServerError: (Exception) -> Unit = {}
+    ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/tasks/$taskId"
         return try {
             val uid = requireUserId()
             require(taskId.isNotBlank()) { "Task ID must not be blank" }
             val docRef = tasksCollection(uid).document(taskId)
             docPath = docRef.path
-            docRef.delete().await()
+            docRef.delete().addOnFailureListener { e ->
+                handleFirestoreError(e, OperationType.DELETE, docPath)
+                onServerError(e)
+            }
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }
 
-    suspend fun createList(name: String, sortOrder: Long): Result<TaskList> {
+    fun restoreTask(
+        task: TaskItem,
+        onServerError: (Exception) -> Unit = {}
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/tasks/${task.id}"
+        return try {
+            val uid = requireUserId()
+            require(task.id.isNotBlank()) { "Task ID must not be blank" }
+            val cleanTitle = task.title.trim().take(TaskItem.MAX_TITLE_LENGTH)
+            require(cleanTitle.isNotEmpty()) { "El título no puede estar vacío." }
+            val cleanNotes = task.notes.trim().take(TaskItem.MAX_NOTES_LENGTH)
+            val cleanListId = task.listId.trim().ifBlank { TaskItem.DEFAULT_LIST_ID }.take(128)
+            val cleanListName = task.listName.trim().ifBlank { TaskItem.DEFAULT_LIST_NAME }
+                .take(TaskItem.MAX_LIST_NAME_LENGTH)
+            val cleanSubtasks = task.subtasks
+                .filter { it.title.isNotBlank() }
+                .take(TaskItem.MAX_SUBTASKS)
+                .map { it.toMap() }
+
+            val docRef = tasksCollection(uid).document(task.id)
+            docPath = docRef.path
+            val payload = mapOf(
+                "userId" to uid,
+                "title" to cleanTitle,
+                "notes" to cleanNotes,
+                "priority" to task.priorityEnum.name,
+                "completed" to task.completed,
+                "listId" to cleanListId,
+                "listName" to cleanListName,
+                "dueDate" to sanitizeDate(task.dueDate),
+                "dueTime" to sanitizeTime(task.dueTime),
+                "subtasks" to cleanSubtasks,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).addOnFailureListener { e ->
+                handleFirestoreError(e, OperationType.CREATE, docPath)
+                onServerError(e)
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun createList(
+        name: String,
+        sortOrder: Long,
+        onServerError: (Exception) -> Unit = {}
+    ): Result<TaskList> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/lists"
         return try {
             val uid = requireUserId()
@@ -353,17 +421,22 @@ class FichasRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            ).addOnFailureListener { e ->
+                handleFirestoreError(e, OperationType.CREATE, docPath)
+                onServerError(e)
+            }
             Result.success(TaskList(id = safeId, userId = uid, name = cleanName, sortOrder = safeOrder))
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
         }
     }
 
-    suspend fun deleteListAndReassignTasks(listId: String, tasksInList: List<TaskItem>): Result<Unit> {
+    fun deleteListAndReassignTasks(
+        listId: String,
+        tasksInList: List<TaskItem>,
+        onServerError: (Exception) -> Unit = {}
+    ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/lists/$listId"
         return try {
             val uid = requireUserId()
@@ -386,10 +459,11 @@ class FichasRepository(
             val listRef = listsCollection(uid).document(listId)
             docPath = listRef.path
             batch.delete(listRef)
-            batch.commit().await()
+            batch.commit().addOnFailureListener { e ->
+                handleFirestoreError(e, OperationType.DELETE, docPath)
+                onServerError(e)
+            }
             Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)

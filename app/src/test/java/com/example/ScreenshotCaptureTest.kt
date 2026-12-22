@@ -32,6 +32,7 @@ import com.example.ui.SummaryMetrics
 import com.example.ui.components.FloatingPillBottomBar
 import com.example.ui.components.ambientLiquidBackdrop
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CalendarSheet
 import com.example.ui.screens.ListsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SummaryScreen
@@ -39,6 +40,7 @@ import com.example.ui.screens.TaskDetailScreen
 import com.example.ui.screens.TaskEditorSheet
 import com.example.ui.screens.TodayScreen
 import com.example.ui.theme.FichasTheme
+import com.example.ui.theme.LocalFichasPalette
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -535,12 +537,29 @@ class ScreenshotCaptureTest {
     @Test
     fun shot17_detalle_ficha_claro() = capture("17_detalle_ficha_claro.png") {
         AppShell(darkTheme = false) {
+            TodayScreen(
+                tasksState = UiState.Success(tasks),
+                selectedDateIso = today,
+                showCompleted = true,
+                userDisplayName = "Alan",
+                userEmail = "alan@settle.app",
+                onSelectDate = {},
+                onNewTaskClick = {},
+                onSeeAllClick = {},
+                onProfileClick = {},
+                onTaskClick = {},
+                onToggleComplete = {},
+                onDeleteTask = {}
+            )
+            FloatingPillBottomBar(
+                selectedTab = FichasTab.TODAY,
+                onSelectTab = {},
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
             TaskDetailScreen(
                 task = tasks.first(),
-                siblingTasks = tasks.drop(1).filter { !it.completed },
                 onBack = {},
                 onEditClick = {},
-                onSelectSibling = {},
                 onToggleComplete = {},
                 onToggleSubtask = { _, _ -> },
                 onAddSubtask = { _, _ -> },
@@ -553,12 +572,29 @@ class ScreenshotCaptureTest {
     @Test
     fun shot18_detalle_ficha_oscuro() = capture("18_detalle_ficha_oscuro.png") {
         AppShell(darkTheme = true) {
+            TodayScreen(
+                tasksState = UiState.Success(tasks),
+                selectedDateIso = today,
+                showCompleted = true,
+                userDisplayName = "Alan",
+                userEmail = "alan@settle.app",
+                onSelectDate = {},
+                onNewTaskClick = {},
+                onSeeAllClick = {},
+                onProfileClick = {},
+                onTaskClick = {},
+                onToggleComplete = {},
+                onDeleteTask = {}
+            )
+            FloatingPillBottomBar(
+                selectedTab = FichasTab.TODAY,
+                onSelectTab = {},
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
             TaskDetailScreen(
                 task = tasks.first(),
-                siblingTasks = tasks.drop(1).filter { !it.completed },
                 onBack = {},
                 onEditClick = {},
-                onSelectSibling = {},
                 onToggleComplete = {},
                 onToggleSubtask = { _, _ -> },
                 onAddSubtask = { _, _ -> },
@@ -620,6 +656,80 @@ class ScreenshotCaptureTest {
                 isSaving = false,
                 onDismiss = {},
                 onSave = { _, _, _, _, _, _, _, _ -> }
+            )
+        }
+    }
+
+    @Test
+    fun shot21_calendario_claro() = capture("21_calendario_claro.png", extraDelayMs = 800L) {
+        AppShell(darkTheme = false) {
+            val palette = LocalFichasPalette.current
+            val dots = tasks
+                .filter { !it.completed && it.dueDate.isNotBlank() }
+                .groupBy { it.dueDate }
+                .mapValues { (_, list) ->
+                    list.minBy { it.priorityEnum.sortRank }.priorityEnum.surfaceTokens(palette).accent
+                }
+            TodayScreen(
+                tasksState = UiState.Success(tasks),
+                selectedDateIso = today,
+                showCompleted = true,
+                userDisplayName = "Alan",
+                userEmail = "alan@settle.app",
+                onSelectDate = {},
+                onNewTaskClick = {},
+                onNewTaskForDate = {},
+                onSeeAllClick = {},
+                onProfileClick = {},
+                onTaskClick = {},
+                onToggleComplete = {},
+                onDeleteTask = {}
+            )
+            CalendarSheet(
+                tasks = tasks,
+                initialSelectedDateIso = today,
+                dotsByDate = dots,
+                onDismiss = {},
+                onTaskClick = {},
+                onToggleComplete = {},
+                onNewTaskForDate = {}
+            )
+        }
+    }
+
+    @Test
+    fun shot22_calendario_oscuro() = capture("22_calendario_oscuro.png", extraDelayMs = 800L) {
+        AppShell(darkTheme = true) {
+            val palette = LocalFichasPalette.current
+            val dots = tasks
+                .filter { !it.completed && it.dueDate.isNotBlank() }
+                .groupBy { it.dueDate }
+                .mapValues { (_, list) ->
+                    list.minBy { it.priorityEnum.sortRank }.priorityEnum.surfaceTokens(palette).accent
+                }
+            TodayScreen(
+                tasksState = UiState.Success(tasks),
+                selectedDateIso = today,
+                showCompleted = true,
+                userDisplayName = "Alan",
+                userEmail = "alan@settle.app",
+                onSelectDate = {},
+                onNewTaskClick = {},
+                onNewTaskForDate = {},
+                onSeeAllClick = {},
+                onProfileClick = {},
+                onTaskClick = {},
+                onToggleComplete = {},
+                onDeleteTask = {}
+            )
+            CalendarSheet(
+                tasks = tasks,
+                initialSelectedDateIso = today,
+                dotsByDate = dots,
+                onDismiss = {},
+                onTaskClick = {},
+                onToggleComplete = {},
+                onNewTaskForDate = {}
             )
         }
     }

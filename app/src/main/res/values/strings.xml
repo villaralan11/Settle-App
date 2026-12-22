@@ -20,7 +20,7 @@
     <string name="onboarding_theme_light">Claro</string>
     <string name="onboarding_theme_dark">Oscuro</string>
     <string name="onboarding_theme_desc_system">Se adapta automáticamente al ajuste de tu teléfono.</string>
-    <string name="onboarding_theme_desc_light">Fondo porcelana luminoso y tarjetas pastel suaves.</string>
+    <string name="onboarding_theme_desc_light">Fondo luminoso y tarjetas limpias con acentos sutiles.</string>
     <string name="onboarding_theme_desc_dark">Tono grafito profundo pensado para descansar la vista.</string>
     <string name="onboarding_priority_title">Prioridad inicial</string>
     <string name="onboarding_auth_title_named">Todo listo, %1$s</string>
@@ -49,18 +49,25 @@
     <string name="action_retry">Reintentar</string>
     <string name="action_clear">Limpiar</string>
 
-    <string name="nav_today">Fichas</string>
+    <string name="nav_today">Hoy</string>
     <string name="nav_lists">Listas</string>
     <string name="nav_summary">Resumen</string>
     <string name="nav_settings">Ajustes</string>
 
-    <string name="screen_today_title">Tus fichas</string>
+    <string name="screen_today_title">Hoy</string>
     <string name="screen_lists_title">Listas</string>
     <string name="screen_summary_title">Resumen</string>
     <string name="screen_settings_title">Ajustes</string>
+    <string name="section_my_lists">Mis listas</string>
     <string name="section_in_deck">En tu pila</string>
     <string name="section_subtasks">Pasos</string>
     <string name="section_completed">Completadas</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_delete_task">Eliminar ficha</string>
+    <string name="action_new_task_title">Nueva ficha</string>
+    <string name="action_edit_task_title">Editar ficha</string>
+    <string name="cd_filter_tasks">Filtrar fichas</string>
+    <string name="cd_reorder_step">Reordenar paso</string>
 
     <string name="label_all_dates">Todas</string>
     <string name="label_today">Hoy</string>
@@ -105,4 +112,15 @@
     <string name="cd_profile_avatar">Abrir ajustes de cuenta</string>
     <string name="cd_pick_date">Elegir otra fecha</string>
     <string name="cd_pick_time">Elegir hora</string>
+    <string name="cd_open_calendar">Abrir calendario mensual</string>
+    <string name="cd_previous_month">Mes anterior</string>
+    <string name="cd_next_month">Mes siguiente</string>
+    <string name="empty_calendar_day">Nada para este día</string>
+    <string name="action_new_task_this_day">Nueva ficha este día</string>
+    <string name="action_undo">Deshacer</string>
+    <string name="cd_delete_step">Eliminar paso</string>
+    <string name="notification_channel_name">Recordatorios de fichas</string>
+    <string name="notification_channel_desc">Avisos exactos en la fecha y hora de tus fichas.</string>
+    <string name="notification_default_body">Tienes una ficha programada ahora.</string>
+    <string name="empty_folder_body">No hay fichas en esta lista.</string>
 </resources>
