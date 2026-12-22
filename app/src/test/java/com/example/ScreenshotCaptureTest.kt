@@ -2,6 +2,7 @@ package com.example
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -12,13 +13,26 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import com.example.data.DateHelper
 import com.example.data.SubtaskItem
 import com.example.data.TaskItem
@@ -67,6 +81,7 @@ class ScreenshotCaptureTest {
     }
 
     private val today = DateHelper.todayIso()
+    private val emptyDay = DateHelper.offsetDaysIso(5)
     private val prefs = UserPreferences(
         userId = "demo",
         showCompleted = true,
@@ -174,13 +189,43 @@ class ScreenshotCaptureTest {
         }.getOrDefault(listOf(fallback))
     }
 
-    private fun capture(filename: String, extraDelayMs: Long = 0L, content: @Composable () -> Unit) {
+    private fun clickTag(tag: String) {
+        composeRule.onNodeWithTag(tag, useUnmergedTree = false)
+            .performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    private fun capture(
+        filename: String,
+        extraDelayMs: Long = 0L,
+        expectDialog: Boolean = false,
+        skipIdleAfterInteract: Boolean = false,
+        interact: (() -> Unit)? = null,
+        content: @Composable () -> Unit
+    ) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent(content)
         composeRule.mainClock.advanceTimeBy(800L + extraDelayMs)
         composeRule.waitForIdle()
+        val baseWindows = collectRootViews(composeRule.activity.window.decorView).size
+        if (interact != null) {
+            interact()
+            if (skipIdleAfterInteract) {
+                repeat(20) {
+                    composeRule.runOnUiThread { ShadowLooper.idleMainLooper() }
+                    composeRule.mainClock.advanceTimeByFrame()
+                }
+                composeRule.runOnUiThread { ShadowLooper.idleMainLooper() }
+            } else {
+                composeRule.runOnUiThread { ShadowLooper.idleMainLooper() }
+                composeRule.mainClock.advanceTimeBy(500L)
+                composeRule.runOnUiThread { ShadowLooper.idleMainLooper() }
+                composeRule.waitForIdle()
+            }
+        }
         composeRule.runOnUiThread { ShadowLooper.idleMainLooper() }
-        composeRule.waitForIdle()
+        if (!skipIdleAfterInteract) {
+            composeRule.waitForIdle()
+        }
 
         val decorView = composeRule.activity.window.decorView
         val width = decorView.width.coerceAtLeast(1)
@@ -189,6 +234,11 @@ class ScreenshotCaptureTest {
         val canvas = Canvas(bitmap)
 
         val rootViews = collectRootViews(decorView)
+        if (expectDialog) {
+            check(rootViews.size > baseWindows) {
+                "Expected dialog/overlay window for $filename (before=$baseWindows, after=${rootViews.size})"
+            }
+        }
         rootViews.forEach { view ->
             val lp = view.layoutParams as? WindowManager.LayoutParams
             if (lp != null && view !== decorView && (lp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0) {
@@ -196,8 +246,27 @@ class ScreenshotCaptureTest {
             }
             val location = IntArray(2)
             view.getLocationOnScreen(location)
+            var tx = location[0].toFloat()
+            var ty = location[1].toFloat()
+            if (view !== decorView && location[0] == 0 && location[1] == 0 &&
+                (view.width < width || view.height < height)
+            ) {
+                val gravity = if (lp != null && lp.gravity != Gravity.NO_GRAVITY) lp.gravity else Gravity.CENTER
+                val horiz = gravity and Gravity.HORIZONTAL_GRAVITY_MASK
+                val vert = gravity and Gravity.VERTICAL_GRAVITY_MASK
+                tx = when (horiz) {
+                    Gravity.CENTER_HORIZONTAL -> (width - view.width) / 2f
+                    Gravity.RIGHT, Gravity.END -> (width - view.width).toFloat()
+                    else -> if (view.width < width) (width - view.width) / 2f else 0f
+                }
+                ty = when (vert) {
+                    Gravity.CENTER_VERTICAL -> (height - view.height) / 2f
+                    Gravity.BOTTOM -> (height - view.height).toFloat()
+                    else -> if (view.height < height) (height - view.height) / 2f else 0f
+                }
+            }
             val saveCount = canvas.save()
-            canvas.translate(location[0].toFloat(), location[1].toFloat())
+            canvas.translate(tx, ty)
             view.draw(canvas)
             canvas.restoreToCount(saveCount)
         }
@@ -226,336 +295,79 @@ class ScreenshotCaptureTest {
         }
     }
 
-    @Test
-    fun shot01_bienvenida_claro() = capture("01_bienvenida_claro.png") {
-        FichasTheme(darkTheme = false) {
-            AuthScreen(
-                preferredName = "",
-                themeMode = ThemeMode.LIGHT,
-                defaultPriority = TaskPriority.HIGH,
-                onNameChange = {},
-                onThemeModeChange = {},
-                onDefaultPriorityChange = {},
-                onAuthSuccess = {},
-                initialStep = 0,
-                enableAutoSignIn = false
-            )
-        }
+    @Composable
+    private fun TodayContent(taskList: List<TaskItem> = tasks, dateIso: String = today) {
+        TodayScreen(
+            tasksState = UiState.Success(taskList),
+            selectedDateIso = dateIso,
+            showCompleted = true,
+            userDisplayName = "Alan",
+            userEmail = "alan@settle.app",
+            onSelectDate = {},
+            onNewTaskClick = {},
+            onNewTaskForDate = {},
+            onSeeAllClick = {},
+            onProfileClick = {},
+            onTaskClick = {},
+            onToggleComplete = {},
+            onDeleteTask = {}
+        )
     }
 
-    @Test
-    fun shot02_bienvenida_oscuro() = capture("02_bienvenida_oscuro.png") {
-        FichasTheme(darkTheme = true) {
-            AuthScreen(
-                preferredName = "",
-                themeMode = ThemeMode.DARK,
-                defaultPriority = TaskPriority.HIGH,
-                onNameChange = {},
-                onThemeModeChange = {},
-                onDefaultPriorityChange = {},
-                onAuthSuccess = {},
-                initialStep = 0,
-                enableAutoSignIn = false
-            )
-        }
+    @Composable
+    private fun ListsContent(
+        selectedListId: String = "",
+        selectedPriority: TaskPriority? = null,
+        searchQuery: String = ""
+    ) {
+        ListsScreen(
+            tasksState = UiState.Success(tasks),
+            availableLists = lists,
+            selectedListId = selectedListId,
+            selectedPriority = selectedPriority,
+            searchQuery = searchQuery,
+            onSelectList = {},
+            onSelectPriority = {},
+            onSearchQueryChange = {},
+            onCreateList = {},
+            onDeleteList = {},
+            onTaskClick = {},
+            onToggleComplete = {},
+            onDeleteTask = {},
+            onNewTaskClick = {}
+        )
     }
 
-    @Test
-    fun shot03_nombre_claro() = capture("03_nombre_claro.png") {
-        FichasTheme(darkTheme = false) {
-            AuthScreen(
-                preferredName = "Alan",
-                themeMode = ThemeMode.LIGHT,
-                defaultPriority = TaskPriority.HIGH,
-                onNameChange = {},
-                onThemeModeChange = {},
-                onDefaultPriorityChange = {},
-                onAuthSuccess = {},
-                initialStep = 1,
-                enableAutoSignIn = false
-            )
-        }
+    @Composable
+    private fun SettingsContent(darkTheme: Boolean) {
+        SettingsScreen(
+            displayName = "Alan",
+            email = "alan@settle.app",
+            themeMode = if (darkTheme) ThemeMode.DARK else ThemeMode.LIGHT,
+            preferences = prefs,
+            onUpdateDisplayName = {},
+            onSelectThemeMode = {},
+            onToggleShowCompleted = {},
+            onSelectDefaultPriority = {},
+            onSignOut = {}
+        )
     }
 
-    @Test
-    fun shot04_estilo_auto_claro() = capture("04_estilo_auto_claro.png") {
-        FichasTheme(darkTheme = false) {
-            AuthScreen(
-                preferredName = "Alan",
-                themeMode = ThemeMode.SYSTEM,
-                defaultPriority = TaskPriority.HIGH,
-                onNameChange = {},
-                onThemeModeChange = {},
-                onDefaultPriorityChange = {},
-                onAuthSuccess = {},
-                initialStep = 2,
-                enableAutoSignIn = false
-            )
-        }
-    }
-
-    @Test
-    fun shot05_estilo_claro() = capture("05_estilo_claro.png") {
-        FichasTheme(darkTheme = false) {
-            AuthScreen(
-                preferredName = "Alan",
-                themeMode = ThemeMode.LIGHT,
-                defaultPriority = TaskPriority.HIGH,
-                onNameChange = {},
-                onThemeModeChange = {},
-                onDefaultPriorityChange = {},
-                onAuthSuccess = {},
-                initialStep = 2,
-                enableAutoSignIn = false
-            )
-        }
-    }
-
-    @Test
-    fun shot06_estilo_oscuro() = capture("06_estilo_oscuro.png") {
-        FichasTheme(darkTheme = true) {
-            AuthScreen(
-                preferredName = "Alan",
-                themeMode = ThemeMode.DARK,
-                defaultPriority = TaskPriority.HIGH,
-                onNameChange = {},
-                onThemeModeChange = {},
-                onDefaultPriorityChange = {},
-                onAuthSuccess = {},
-                initialStep = 2,
-                enableAutoSignIn = false
-            )
-        }
-    }
-
-    @Test
-    fun shot07_google_signin_claro() = capture("07_google_signin_claro.png") {
-        FichasTheme(darkTheme = false) {
-            AuthScreen(
-                preferredName = "Alan",
-                themeMode = ThemeMode.LIGHT,
-                defaultPriority = TaskPriority.HIGH,
-                onNameChange = {},
-                onThemeModeChange = {},
-                onDefaultPriorityChange = {},
-                onAuthSuccess = {},
-                initialStep = 3,
-                enableAutoSignIn = false
-            )
-        }
-    }
-
-    @Test
-    fun shot08_google_signin_oscuro() = capture("08_google_signin_oscuro.png") {
-        FichasTheme(darkTheme = true) {
-            AuthScreen(
-                preferredName = "Alan",
-                themeMode = ThemeMode.DARK,
-                defaultPriority = TaskPriority.HIGH,
-                onNameChange = {},
-                onThemeModeChange = {},
-                onDefaultPriorityChange = {},
-                onAuthSuccess = {},
-                initialStep = 3,
-                enableAutoSignIn = false
-            )
-        }
-    }
-
-    @Test
-    fun shot09_fichas_hoy_claro() = capture("09_fichas_hoy_claro.png") {
-        AppShell(darkTheme = false) {
-            TodayScreen(
-                tasksState = UiState.Success(tasks),
-                selectedDateIso = today,
-                showCompleted = true,
-                userDisplayName = "Alan",
-                userEmail = "alan@settle.app",
-                onSelectDate = {},
-                onNewTaskClick = {},
-                onSeeAllClick = {},
-                onProfileClick = {},
-                onTaskClick = {},
-                onToggleComplete = {},
-                onDeleteTask = {}
-            )
-            FloatingPillBottomBar(
-                selectedTab = FichasTab.TODAY,
-                onSelectTab = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-    }
-
-    @Test
-    fun shot10_fichas_hoy_oscuro() = capture("10_fichas_hoy_oscuro.png") {
-        AppShell(darkTheme = true) {
-            TodayScreen(
-                tasksState = UiState.Success(tasks),
-                selectedDateIso = today,
-                showCompleted = true,
-                userDisplayName = "Alan",
-                userEmail = "alan@settle.app",
-                onSelectDate = {},
-                onNewTaskClick = {},
-                onSeeAllClick = {},
-                onProfileClick = {},
-                onTaskClick = {},
-                onToggleComplete = {},
-                onDeleteTask = {}
-            )
-            FloatingPillBottomBar(
-                selectedTab = FichasTab.TODAY,
-                onSelectTab = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-    }
-
-    @Test
-    fun shot11_listas_claro() = capture("11_listas_claro.png") {
-        AppShell(darkTheme = false) {
-            ListsScreen(
-                tasksState = UiState.Success(tasks),
-                availableLists = lists,
-                selectedListId = "",
-                selectedPriority = null,
-                searchQuery = "",
-                onSelectList = {},
-                onSelectPriority = {},
-                onSearchQueryChange = {},
-                onCreateList = {},
-                onDeleteList = {},
-                onTaskClick = {},
-                onToggleComplete = {},
-                onDeleteTask = {},
-                onNewTaskClick = {}
-            )
-            FloatingPillBottomBar(
-                selectedTab = FichasTab.LISTS,
-                onSelectTab = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-    }
-
-    @Test
-    fun shot12_listas_oscuro() = capture("12_listas_oscuro.png") {
-        AppShell(darkTheme = true) {
-            ListsScreen(
-                tasksState = UiState.Success(tasks),
-                availableLists = lists,
-                selectedListId = "",
-                selectedPriority = null,
-                searchQuery = "",
-                onSelectList = {},
-                onSelectPriority = {},
-                onSearchQueryChange = {},
-                onCreateList = {},
-                onDeleteList = {},
-                onTaskClick = {},
-                onToggleComplete = {},
-                onDeleteTask = {},
-                onNewTaskClick = {}
-            )
-            FloatingPillBottomBar(
-                selectedTab = FichasTab.LISTS,
-                onSelectTab = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-    }
-
-    @Test
-    fun shot13_resumen_claro() = capture("13_resumen_claro.png") {
-        AppShell(darkTheme = false) {
-            SummaryScreen(metrics = metrics, onPriorityClick = {})
-            FloatingPillBottomBar(
-                selectedTab = FichasTab.SUMMARY,
-                onSelectTab = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-    }
-
-    @Test
-    fun shot14_resumen_oscuro() = capture("14_resumen_oscuro.png") {
-        AppShell(darkTheme = true) {
-            SummaryScreen(metrics = metrics, onPriorityClick = {})
-            FloatingPillBottomBar(
-                selectedTab = FichasTab.SUMMARY,
-                onSelectTab = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-    }
-
-    @Test
-    fun shot15_ajustes_claro() = capture("15_ajustes_claro.png") {
-        AppShell(darkTheme = false) {
-            SettingsScreen(
-                displayName = "Alan",
-                email = "alan@settle.app",
-                themeMode = ThemeMode.LIGHT,
-                preferences = prefs,
-                onUpdateDisplayName = {},
-                onSelectThemeMode = {},
-                onToggleShowCompleted = {},
-                onSelectDefaultPriority = {},
-                onSignOut = {}
-            )
-            FloatingPillBottomBar(
-                selectedTab = FichasTab.SETTINGS,
-                onSelectTab = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-    }
-
-    @Test
-    fun shot16_ajustes_oscuro() = capture("16_ajustes_oscuro.png") {
-        AppShell(darkTheme = true) {
-            SettingsScreen(
-                displayName = "Alan",
-                email = "alan@settle.app",
-                themeMode = ThemeMode.DARK,
-                preferences = prefs,
-                onUpdateDisplayName = {},
-                onSelectThemeMode = {},
-                onToggleShowCompleted = {},
-                onSelectDefaultPriority = {},
-                onSignOut = {}
-            )
-            FloatingPillBottomBar(
-                selectedTab = FichasTab.SETTINGS,
-                onSelectTab = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-    }
-
-    @Test
-    fun shot17_detalle_ficha_claro() = capture("17_detalle_ficha_claro.png") {
-        AppShell(darkTheme = false) {
-            TodayScreen(
-                tasksState = UiState.Success(tasks),
-                selectedDateIso = today,
-                showCompleted = true,
-                userDisplayName = "Alan",
-                userEmail = "alan@settle.app",
-                onSelectDate = {},
-                onNewTaskClick = {},
-                onSeeAllClick = {},
-                onProfileClick = {},
-                onTaskClick = {},
-                onToggleComplete = {},
-                onDeleteTask = {}
-            )
-            FloatingPillBottomBar(
-                selectedTab = FichasTab.TODAY,
-                onSelectTab = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
+    @Composable
+    private fun DetailOverlay(darkTheme: Boolean) {
+        AppShell(darkTheme = darkTheme) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 0.95f
+                        scaleY = 0.95f
+                    }
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
+                TodayContent()
+            }
             TaskDetailScreen(
                 task = tasks.first(),
                 onBack = {},
@@ -569,58 +381,318 @@ class ScreenshotCaptureTest {
         }
     }
 
-    @Test
-    fun shot18_detalle_ficha_oscuro() = capture("18_detalle_ficha_oscuro.png") {
-        AppShell(darkTheme = true) {
-            TodayScreen(
-                tasksState = UiState.Success(tasks),
-                selectedDateIso = today,
-                showCompleted = true,
-                userDisplayName = "Alan",
-                userEmail = "alan@settle.app",
-                onSelectDate = {},
-                onNewTaskClick = {},
-                onSeeAllClick = {},
-                onProfileClick = {},
-                onTaskClick = {},
-                onToggleComplete = {},
-                onDeleteTask = {}
-            )
-            FloatingPillBottomBar(
-                selectedTab = FichasTab.TODAY,
-                onSelectTab = {},
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-            TaskDetailScreen(
-                task = tasks.first(),
-                onBack = {},
-                onEditClick = {},
-                onToggleComplete = {},
-                onToggleSubtask = { _, _ -> },
-                onAddSubtask = { _, _ -> },
-                onRemoveSubtask = { _, _ -> },
-                onDeleteTask = {}
+    @Composable
+    private fun AuthPair(step: Int, darkTheme: Boolean, mode: ThemeMode = if (darkTheme) ThemeMode.DARK else ThemeMode.LIGHT, name: String = "Alan") {
+        FichasTheme(darkTheme = darkTheme) {
+            AuthScreen(
+                preferredName = name,
+                themeMode = mode,
+                defaultPriority = TaskPriority.MEDIUM,
+                onNameChange = {},
+                onThemeModeChange = {},
+                onDefaultPriorityChange = {},
+                onAuthSuccess = {},
+                initialStep = step,
+                enableAutoSignIn = false
             )
         }
     }
 
-    @Test
-    fun shot19_editor_ficha_claro() = capture("19_editor_ficha_claro.png", extraDelayMs = 800L) {
-        AppShell(darkTheme = false) {
-            TodayScreen(
-                tasksState = UiState.Success(tasks),
-                selectedDateIso = today,
-                showCompleted = true,
-                userDisplayName = "Alan",
-                userEmail = "alan@settle.app",
-                onSelectDate = {},
-                onNewTaskClick = {},
-                onSeeAllClick = {},
-                onProfileClick = {},
+    @Composable
+    private fun CalendarOverlay(darkTheme: Boolean, dateIso: String) {
+        AppShell(darkTheme = darkTheme) {
+            val palette = LocalFichasPalette.current
+            val dots = tasks
+                .filter { !it.completed && it.dueDate.isNotBlank() }
+                .groupBy { it.dueDate }
+                .mapValues { (_, list) ->
+                    list.minBy { it.priorityEnum.sortRank }.priorityEnum.surfaceTokens(palette).accent
+                }
+            TodayContent()
+            CalendarSheet(
+                tasks = tasks,
+                initialSelectedDateIso = dateIso,
+                dotsByDate = dots,
+                onDismiss = {},
                 onTaskClick = {},
                 onToggleComplete = {},
-                onDeleteTask = {}
+                onNewTaskForDate = {}
             )
+        }
+    }
+
+    // --- 01-10: Onboarding ---
+    @Test fun shot01_bienvenida_claro() = capture("01_bienvenida_claro.png") { AuthPair(0, false, name = "") }
+    @Test fun shot02_bienvenida_oscuro() = capture("02_bienvenida_oscuro.png") { AuthPair(0, true, name = "") }
+    @Test fun shot03_nombre_claro() = capture("03_nombre_claro.png") { AuthPair(1, false) }
+    @Test fun shot04_nombre_oscuro() = capture("04_nombre_oscuro.png") { AuthPair(1, true) }
+    @Test fun shot05_estilo_auto_claro() = capture("05_estilo_auto_claro.png") { AuthPair(2, false, ThemeMode.SYSTEM) }
+    @Test fun shot06_estilo_auto_oscuro() = capture("06_estilo_auto_oscuro.png") { AuthPair(2, true, ThemeMode.SYSTEM) }
+    @Test fun shot07_estilo_claro() = capture("07_estilo_claro.png") { AuthPair(2, false, ThemeMode.LIGHT) }
+    @Test fun shot08_estilo_oscuro() = capture("08_estilo_oscuro.png") { AuthPair(2, true, ThemeMode.DARK) }
+    @Test fun shot09_google_signin_claro() = capture("09_google_signin_claro.png") { AuthPair(3, false) }
+    @Test fun shot10_google_signin_oscuro() = capture("10_google_signin_oscuro.png") { AuthPair(3, true) }
+
+    // --- 11-20: Hoy + Empty + Undo Snackbar + Calendar ---
+    @Test fun shot11_hoy_claro() = capture("11_hoy_claro.png") {
+        AppShell(false) {
+            TodayContent()
+            FloatingPillBottomBar(FichasTab.TODAY, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot12_hoy_oscuro() = capture("12_hoy_oscuro.png") {
+        AppShell(true) {
+            TodayContent()
+            FloatingPillBottomBar(FichasTab.TODAY, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot13_hoy_vacio_claro() = capture("13_hoy_vacio_claro.png") {
+        AppShell(false) {
+            TodayContent(taskList = emptyList())
+            FloatingPillBottomBar(FichasTab.TODAY, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot14_hoy_vacio_oscuro() = capture("14_hoy_vacio_oscuro.png") {
+        AppShell(true) {
+            TodayContent(taskList = emptyList())
+            FloatingPillBottomBar(FichasTab.TODAY, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot15_hoy_snackbar_deshacer_claro() = capture("15_hoy_snackbar_deshacer_claro.png") {
+        val hostState = remember { SnackbarHostState() }
+        LaunchedEffect(Unit) {
+            hostState.showSnackbar("Ficha completada", actionLabel = "Deshacer", duration = SnackbarDuration.Indefinite)
+        }
+        AppShell(false) {
+            TodayContent()
+            FloatingPillBottomBar(FichasTab.TODAY, {}, Modifier.align(Alignment.BottomCenter))
+            SnackbarHost(hostState, Modifier.align(Alignment.BottomCenter).padding(bottom = 92.dp))
+        }
+    }
+    @Test fun shot16_hoy_snackbar_deshacer_oscuro() = capture("16_hoy_snackbar_deshacer_oscuro.png") {
+        val hostState = remember { SnackbarHostState() }
+        LaunchedEffect(Unit) {
+            hostState.showSnackbar("Ficha completada", actionLabel = "Deshacer", duration = SnackbarDuration.Indefinite)
+        }
+        AppShell(true) {
+            TodayContent()
+            FloatingPillBottomBar(FichasTab.TODAY, {}, Modifier.align(Alignment.BottomCenter))
+            SnackbarHost(hostState, Modifier.align(Alignment.BottomCenter).padding(bottom = 92.dp))
+        }
+    }
+    @Test fun shot17_calendario_claro() = capture("17_calendario_claro.png", extraDelayMs = 800L) { CalendarOverlay(false, today) }
+    @Test fun shot18_calendario_oscuro() = capture("18_calendario_oscuro.png", extraDelayMs = 800L) { CalendarOverlay(true, today) }
+    @Test fun shot19_calendario_dia_vacio_claro() = capture("19_calendario_dia_vacio_claro.png", extraDelayMs = 800L) { CalendarOverlay(false, emptyDay) }
+    @Test fun shot20_calendario_dia_vacio_oscuro() = capture("20_calendario_dia_vacio_oscuro.png", extraDelayMs = 800L) { CalendarOverlay(true, emptyDay) }
+
+    // --- 21-32: Listas (Folders, Folder Tasks, Priority Filter, Empty Search, Dialogs) ---
+    @Test fun shot21_listas_carpetas_claro() = capture("21_listas_carpetas_claro.png") {
+        AppShell(false) {
+            ListsContent()
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot22_listas_carpetas_oscuro() = capture("22_listas_carpetas_oscuro.png") {
+        AppShell(true) {
+            ListsContent()
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot23_listas_carpeta_abierta_claro() = capture("23_listas_carpeta_abierta_claro.png") {
+        AppShell(false) {
+            ListsContent(selectedListId = "personal")
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot24_listas_carpeta_abierta_oscuro() = capture("24_listas_carpeta_abierta_oscuro.png") {
+        AppShell(true) {
+            ListsContent(selectedListId = "personal")
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot25_listas_filtro_prioridad_claro() = capture("25_listas_filtro_prioridad_claro.png") {
+        AppShell(false) {
+            ListsContent(selectedPriority = TaskPriority.HIGH)
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot26_listas_filtro_prioridad_oscuro() = capture("26_listas_filtro_prioridad_oscuro.png") {
+        AppShell(true) {
+            ListsContent(selectedPriority = TaskPriority.HIGH)
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot27_listas_busqueda_vacia_claro() = capture("27_listas_busqueda_vacia_claro.png") {
+        AppShell(false) {
+            ListsContent(searchQuery = "zzzzz")
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot28_listas_busqueda_vacia_oscuro() = capture("28_listas_busqueda_vacia_oscuro.png") {
+        AppShell(true) {
+            ListsContent(searchQuery = "zzzzz")
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot29_listas_dialogo_nueva_lista_claro() = capture(
+        "29_listas_dialogo_nueva_lista_claro.png",
+        expectDialog = true,
+        skipIdleAfterInteract = true,
+        interact = { clickTag("new_list_button") }
+    ) {
+        AppShell(false) {
+            ListsContent()
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot30_listas_dialogo_nueva_lista_oscuro() = capture(
+        "30_listas_dialogo_nueva_lista_oscuro.png",
+        expectDialog = true,
+        skipIdleAfterInteract = true,
+        interact = { clickTag("new_list_button") }
+    ) {
+        AppShell(true) {
+            ListsContent()
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot31_listas_dialogo_filtro_claro() = capture(
+        "31_listas_dialogo_filtro_claro.png",
+        expectDialog = true,
+        interact = { clickTag("lists_filter_button") }
+    ) {
+        AppShell(false) {
+            ListsContent()
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot32_listas_dialogo_filtro_oscuro() = capture(
+        "32_listas_dialogo_filtro_oscuro.png",
+        expectDialog = true,
+        interact = { clickTag("lists_filter_button") }
+    ) {
+        AppShell(true) {
+            ListsContent()
+            FloatingPillBottomBar(FichasTab.LISTS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+
+    // --- 33-34: Resumen ---
+    @Test fun shot33_resumen_claro() = capture("33_resumen_claro.png") {
+        AppShell(false) {
+            SummaryScreen(metrics = metrics, onPriorityClick = {})
+            FloatingPillBottomBar(FichasTab.SUMMARY, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot34_resumen_oscuro() = capture("34_resumen_oscuro.png") {
+        AppShell(true) {
+            SummaryScreen(metrics = metrics, onPriorityClick = {})
+            FloatingPillBottomBar(FichasTab.SUMMARY, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+
+    // --- 35-40: Ajustes + Dialogs ---
+    @Test fun shot35_ajustes_claro() = capture("35_ajustes_claro.png") {
+        AppShell(false) {
+            SettingsContent(false)
+            FloatingPillBottomBar(FichasTab.SETTINGS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot36_ajustes_oscuro() = capture("36_ajustes_oscuro.png") {
+        AppShell(true) {
+            SettingsContent(true)
+            FloatingPillBottomBar(FichasTab.SETTINGS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot37_ajustes_dialogo_nombre_claro() = capture(
+        "37_ajustes_dialogo_nombre_claro.png",
+        expectDialog = true,
+        skipIdleAfterInteract = true,
+        interact = { clickTag("settings_edit_name_button") }
+    ) {
+        AppShell(false) {
+            SettingsContent(false)
+            FloatingPillBottomBar(FichasTab.SETTINGS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot38_ajustes_dialogo_nombre_oscuro() = capture(
+        "38_ajustes_dialogo_nombre_oscuro.png",
+        expectDialog = true,
+        skipIdleAfterInteract = true,
+        interact = { clickTag("settings_edit_name_button") }
+    ) {
+        AppShell(true) {
+            SettingsContent(true)
+            FloatingPillBottomBar(FichasTab.SETTINGS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot39_ajustes_dialogo_prioridad_claro() = capture(
+        "39_ajustes_dialogo_prioridad_claro.png",
+        expectDialog = true,
+        interact = { clickTag("settings_default_priority_row") }
+    ) {
+        AppShell(false) {
+            SettingsContent(false)
+            FloatingPillBottomBar(FichasTab.SETTINGS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+    @Test fun shot40_ajustes_dialogo_prioridad_oscuro() = capture(
+        "40_ajustes_dialogo_prioridad_oscuro.png",
+        expectDialog = true,
+        interact = { clickTag("settings_default_priority_row") }
+    ) {
+        AppShell(true) {
+            SettingsContent(true)
+            FloatingPillBottomBar(FichasTab.SETTINGS, {}, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+
+    // --- 41-44: Detalle ficha + Delete Confirm ---
+    @Test fun shot41_detalle_ficha_claro() = capture("41_detalle_ficha_claro.png") { DetailOverlay(false) }
+    @Test fun shot42_detalle_ficha_oscuro() = capture("42_detalle_ficha_oscuro.png") { DetailOverlay(true) }
+    @Test fun shot43_detalle_confirmar_borrar_claro() = capture(
+        "43_detalle_confirmar_borrar_claro.png",
+        expectDialog = true,
+        interact = { clickTag("detail_delete_button") }
+    ) { DetailOverlay(false) }
+    @Test fun shot44_detalle_confirmar_borrar_oscuro() = capture(
+        "44_detalle_confirmar_borrar_oscuro.png",
+        expectDialog = true,
+        interact = { clickTag("detail_delete_button") }
+    ) { DetailOverlay(true) }
+
+    // --- 45-50: Editor ficha (New, Edit, List Picker) ---
+    @Test fun shot45_editor_nueva_ficha_claro() = capture("45_editor_nueva_ficha_claro.png", extraDelayMs = 800L) {
+        AppShell(false) {
+            TodayContent()
+            TaskEditorSheet(
+                existingTask = null,
+                defaultPriority = TaskPriority.MEDIUM,
+                availableLists = lists,
+                isSaving = false,
+                initialDueDate = today,
+                onDismiss = {},
+                onSave = { _, _, _, _, _, _, _, _ -> }
+            )
+        }
+    }
+    @Test fun shot46_editor_nueva_ficha_oscuro() = capture("46_editor_nueva_ficha_oscuro.png", extraDelayMs = 800L) {
+        AppShell(true) {
+            TodayContent()
+            TaskEditorSheet(
+                existingTask = null,
+                defaultPriority = TaskPriority.MEDIUM,
+                availableLists = lists,
+                isSaving = false,
+                initialDueDate = today,
+                onDismiss = {},
+                onSave = { _, _, _, _, _, _, _, _ -> }
+            )
+        }
+    }
+    @Test fun shot47_editor_editar_ficha_claro() = capture("47_editor_editar_ficha_claro.png", extraDelayMs = 800L) {
+        AppShell(false) {
+            TodayContent()
             TaskEditorSheet(
                 existingTask = tasks.first(),
                 defaultPriority = TaskPriority.HIGH,
@@ -631,24 +703,9 @@ class ScreenshotCaptureTest {
             )
         }
     }
-
-    @Test
-    fun shot20_editor_ficha_oscuro() = capture("20_editor_ficha_oscuro.png", extraDelayMs = 800L) {
-        AppShell(darkTheme = true) {
-            TodayScreen(
-                tasksState = UiState.Success(tasks),
-                selectedDateIso = today,
-                showCompleted = true,
-                userDisplayName = "Alan",
-                userEmail = "alan@settle.app",
-                onSelectDate = {},
-                onNewTaskClick = {},
-                onSeeAllClick = {},
-                onProfileClick = {},
-                onTaskClick = {},
-                onToggleComplete = {},
-                onDeleteTask = {}
-            )
+    @Test fun shot48_editor_editar_ficha_oscuro() = capture("48_editor_editar_ficha_oscuro.png", extraDelayMs = 800L) {
+        AppShell(true) {
+            TodayContent()
             TaskEditorSheet(
                 existingTask = tasks.first(),
                 defaultPriority = TaskPriority.HIGH,
@@ -659,77 +716,39 @@ class ScreenshotCaptureTest {
             )
         }
     }
-
-    @Test
-    fun shot21_calendario_claro() = capture("21_calendario_claro.png", extraDelayMs = 800L) {
-        AppShell(darkTheme = false) {
-            val palette = LocalFichasPalette.current
-            val dots = tasks
-                .filter { !it.completed && it.dueDate.isNotBlank() }
-                .groupBy { it.dueDate }
-                .mapValues { (_, list) ->
-                    list.minBy { it.priorityEnum.sortRank }.priorityEnum.surfaceTokens(palette).accent
-                }
-            TodayScreen(
-                tasksState = UiState.Success(tasks),
-                selectedDateIso = today,
-                showCompleted = true,
-                userDisplayName = "Alan",
-                userEmail = "alan@settle.app",
-                onSelectDate = {},
-                onNewTaskClick = {},
-                onNewTaskForDate = {},
-                onSeeAllClick = {},
-                onProfileClick = {},
-                onTaskClick = {},
-                onToggleComplete = {},
-                onDeleteTask = {}
-            )
-            CalendarSheet(
-                tasks = tasks,
-                initialSelectedDateIso = today,
-                dotsByDate = dots,
+    @Test fun shot49_editor_selector_lista_claro() = capture(
+        "49_editor_selector_lista_claro.png",
+        extraDelayMs = 800L,
+        expectDialog = true,
+        interact = { clickTag("editor_list_row") }
+    ) {
+        AppShell(false) {
+            TodayContent()
+            TaskEditorSheet(
+                existingTask = tasks.first(),
+                defaultPriority = TaskPriority.HIGH,
+                availableLists = lists,
+                isSaving = false,
                 onDismiss = {},
-                onTaskClick = {},
-                onToggleComplete = {},
-                onNewTaskForDate = {}
+                onSave = { _, _, _, _, _, _, _, _ -> }
             )
         }
     }
-
-    @Test
-    fun shot22_calendario_oscuro() = capture("22_calendario_oscuro.png", extraDelayMs = 800L) {
-        AppShell(darkTheme = true) {
-            val palette = LocalFichasPalette.current
-            val dots = tasks
-                .filter { !it.completed && it.dueDate.isNotBlank() }
-                .groupBy { it.dueDate }
-                .mapValues { (_, list) ->
-                    list.minBy { it.priorityEnum.sortRank }.priorityEnum.surfaceTokens(palette).accent
-                }
-            TodayScreen(
-                tasksState = UiState.Success(tasks),
-                selectedDateIso = today,
-                showCompleted = true,
-                userDisplayName = "Alan",
-                userEmail = "alan@settle.app",
-                onSelectDate = {},
-                onNewTaskClick = {},
-                onNewTaskForDate = {},
-                onSeeAllClick = {},
-                onProfileClick = {},
-                onTaskClick = {},
-                onToggleComplete = {},
-                onDeleteTask = {}
-            )
-            CalendarSheet(
-                tasks = tasks,
-                initialSelectedDateIso = today,
-                dotsByDate = dots,
+    @Test fun shot50_editor_selector_lista_oscuro() = capture(
+        "50_editor_selector_lista_oscuro.png",
+        extraDelayMs = 800L,
+        expectDialog = true,
+        interact = { clickTag("editor_list_row") }
+    ) {
+        AppShell(true) {
+            TodayContent()
+            TaskEditorSheet(
+                existingTask = tasks.first(),
+                defaultPriority = TaskPriority.HIGH,
+                availableLists = lists,
+                isSaving = false,
                 onDismiss = {},
-                onTaskClick = {},
-                onToggleComplete = {},
-                onNewTaskForDate = {}
+                onSave = { _, _, _, _, _, _, _, _ -> }
             )
         }
     }
