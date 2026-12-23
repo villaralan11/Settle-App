@@ -36,11 +36,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -70,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -92,17 +95,21 @@ import com.example.data.SubtaskItem
 import com.example.data.TaskItem
 import com.example.data.TaskList
 import com.example.data.TaskPriority
+import com.example.data.TaskRepeat
 import com.example.ui.components.IosSegmentedControl
 import com.example.ui.components.SettlePhysics
+import com.example.ui.components.liquidGlassSurface
+import com.example.ui.components.springClickable
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.LocalFichasPalette
 import java.util.Locale
 
 /**
- * Neutral iOS Reminders-style Task Editor Modal Bottom Sheet.
- * Never tints the whole modal background with priority colors; uses clean inset grouped
- * surfaces, borderless inline fields, a native segmented control for priority, and
- * clean icon rows for Fecha / Hora / Lista.
+ * Settle Figma Task Editor Modal Bottom Sheet:
+ * - Official kit top bar: Liquid Glass circular X on left, centered title, solid #0088FF check on right.
+ * - Inset grouped cards for Title/Notes and Fecha / Hora / Repetir / Lista with solid rounded-square icon badges.
+ * - Full-width pill segmented control for Prioridad in logical order: Normal -> Baja -> Media -> Alta.
+ * - Inset grouped Subtareas card with blue completed checkmarks, drag-to-reorder handle, and X delete button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,6 +119,7 @@ fun TaskEditorSheet(
     availableLists: List<TaskList>,
     isSaving: Boolean,
     initialDueDate: String = DateHelper.todayIso(),
+    initialRepeat: TaskRepeat = TaskRepeat.NONE,
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -121,13 +129,14 @@ fun TaskEditorSheet(
         listName: String,
         dueDate: String,
         dueTime: String,
-        subtasks: List<SubtaskItem>
+        subtasks: List<SubtaskItem>,
+        repeat: TaskRepeat
     ) -> Unit
 ) {
     val palette = LocalFichasPalette.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val fallbackRowHeightPx = remember(density) { with(density) { 56.dp.toPx() } }
+    val fallbackRowHeightPx = remember(density) { with(density) { 52.dp.toPx() } }
     var draggingSubtaskId by remember { mutableStateOf<String?>(null) }
     var dragAccumulatedY by remember { mutableFloatStateOf(0f) }
     var measuredRowHeightPx by remember { mutableFloatStateOf(0f) }
@@ -145,6 +154,7 @@ fun TaskEditorSheet(
         mutableStateOf(existingTask?.dueDate ?: initialDueDate)
     }
     var dueTime by remember(existingTask?.id) { mutableStateOf(existingTask?.dueTime.orEmpty()) }
+    var repeat by remember(existingTask?.id, initialRepeat) { mutableStateOf(initialRepeat) }
     var newStepDraft by remember { mutableStateOf("") }
     val subtasks = remember(existingTask?.id) {
         mutableStateListOf<SubtaskItem>().apply {
@@ -154,11 +164,13 @@ fun TaskEditorSheet(
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var showRepeatPicker by remember { mutableStateOf(false) }
     var showListPicker by remember { mutableStateOf(false) }
     var showTitleError by remember { mutableStateOf(false) }
 
     val selectedListName = availableLists.firstOrNull { it.id == selectedListId }?.name
         ?: TaskItem.DEFAULT_LIST_NAME
+    val actionBlue = palette.accentActionBlue
 
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(
@@ -234,6 +246,56 @@ fun TaskEditorSheet(
         )
     }
 
+    if (showRepeatPicker) {
+        AlertDialog(
+            onDismissRequest = { showRepeatPicker = false },
+            title = { Text(stringResource(R.string.label_repeat)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TaskRepeat.entries.forEach { option ->
+                        val selected = repeat == option
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) palette.surfaceElevated else Color.Transparent)
+                                .clickable {
+                                    repeat = option
+                                    showRepeatPicker = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .testTag("editor_repeat_option_${option.name.lowercase()}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(option.labelRes),
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = actionBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRepeatPicker = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            }
+        )
+    }
+
     if (showListPicker) {
         AlertDialog(
             onDismissRequest = { showListPicker = false },
@@ -260,7 +322,7 @@ fun TaskEditorSheet(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(palette.accentBlue)
+                                    .background(actionBlue)
                             )
                             Text(
                                 text = list.name,
@@ -282,7 +344,7 @@ fun TaskEditorSheet(
     }
 
     val sheetContainerColor = if (palette.isDark) Color(0xFF141416) else Color(0xFFF2F2F7)
-    val groupCardColor = MaterialTheme.colorScheme.surface
+    val groupCardColor = if (palette.isDark) Color(0xFF1E1E20) else Color(0xFFFFFFFF)
     val todayLabel = stringResource(R.string.label_today)
     val tomorrowLabel = stringResource(R.string.label_tomorrow)
     val formattedDate = if (dueDate.isBlank()) stringResource(R.string.label_no_date)
@@ -303,74 +365,101 @@ fun TaskEditorSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding()
-                .padding(bottom = 28.dp),
+                .padding(bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Native iOS modal header: Cancelar | Editar ficha | Guardar (blue pill)
+            // Official kit header: Liquid Glass circular X | centered title | solid #0088FF circular check
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("editor_close_button")
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .springClickable(pressedScale = 0.90f, onClick = onDismiss)
+                        .testTag("editor_close_button"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(R.string.action_cancel),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .liquidGlassSurface(CircleShape, elevation = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.action_cancel),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 Text(
                     text = stringResource(
                         if (existingTask == null) R.string.action_new_task_title else R.string.action_edit_task_title
                     ),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.secondary,
+                Box(
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(50))
-                        .clickable(enabled = !isSaving) {
-                            if (title.trim().isEmpty()) {
-                                showTitleError = true
-                            } else {
-                                onSave(
-                                    title.trim(),
-                                    notes.trim(),
-                                    priority,
-                                    selectedListId,
-                                    selectedListName,
-                                    dueDate,
-                                    dueTime,
-                                    subtasks.toList()
-                                )
+                        .size(48.dp)
+                        .springClickable(
+                            pressedScale = 0.90f,
+                            enableHaptics = !isSaving,
+                            onClick = {
+                                if (isSaving) return@springClickable
+                                if (title.trim().isEmpty()) {
+                                    showTitleError = true
+                                } else {
+                                    onSave(
+                                        title.trim(),
+                                        notes.trim(),
+                                        priority,
+                                        selectedListId,
+                                        selectedListName,
+                                        dueDate,
+                                        dueTime,
+                                        subtasks.toList(),
+                                        repeat
+                                    )
+                                }
                             }
-                        }
-                        .testTag("editor_save_button")
+                        )
+                        .testTag("editor_save_button"),
+                    contentAlignment = Alignment.Center
                 ) {
                     Box(
-                        modifier = Modifier.padding(horizontal = 18.dp),
+                        modifier = Modifier
+                            .size(42.dp)
+                            .shadow(
+                                elevation = if (palette.isDark) 10.dp else 6.dp,
+                                shape = CircleShape,
+                                ambientColor = actionBlue.copy(alpha = 0.45f),
+                                spotColor = actionBlue.copy(alpha = 0.45f)
+                            )
+                            .clip(CircleShape)
+                            .background(actionBlue),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSaving) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(18.dp),
                                 color = Color.White,
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Text(
-                                text = stringResource(R.string.action_save),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = stringResource(R.string.action_save),
+                                tint = Color.White,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
@@ -379,7 +468,7 @@ fun TaskEditorSheet(
 
             // Group 1: Clean borderless Title + Notes
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = groupCardColor,
                 border = BorderStroke(1.dp, palette.hairline),
                 modifier = Modifier.fillMaxWidth()
@@ -394,9 +483,10 @@ fun TaskEditorSheet(
                             }
                         },
                         textStyle = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.secondary),
+                        cursorBrush = SolidColor(actionBlue),
                         singleLine = true,
                         decorationBox = { inner ->
                             Box(
@@ -407,7 +497,9 @@ fun TaskEditorSheet(
                                 if (title.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.label_task_title),
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Medium
+                                        ),
                                         color = if (showTitleError) palette.accentRed else palette.tertiaryInk
                                     )
                                 }
@@ -429,9 +521,9 @@ fun TaskEditorSheet(
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.secondary),
+                        cursorBrush = SolidColor(actionBlue),
                         minLines = 2,
-                        maxLines = 5,
+                        maxLines = 4,
                         decorationBox = { inner ->
                             Box(
                                 modifier = Modifier
@@ -453,52 +545,19 @@ fun TaskEditorSheet(
                 }
             }
 
-            // Group 2: Priority with native iOS Segmented Control
+            // Group 2: Fecha / Hora / Repetir / Lista with solid rounded-square Figma icon badges
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = groupCardColor,
                 border = BorderStroke(1.dp, palette.hairline),
                 modifier = Modifier
                     .fillMaxWidth()
                     .staggeredEntrance(index = 1, key = "ed_g2", offsetYDp = 12.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.label_priority),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    IosSegmentedControl(
-                        options = TaskPriority.entries,
-                        selectedOption = priority,
-                        onSelect = { priority = it },
-                        labelProvider = { stringResource(it.labelRes) },
-                        leadingDotColor = { it.surfaceTokens(palette).accent },
-                        testTagPrefix = "editor_priority",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            // Group 3: Clean icon rows for Fecha / Hora / Lista
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = groupCardColor,
-                border = BorderStroke(1.dp, palette.hairline),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .staggeredEntrance(index = 2, key = "ed_g3", offsetYDp = 12.dp)
-            ) {
                 Column {
                     EditorOptionRow(
                         icon = Icons.Outlined.CalendarToday,
-                        iconTint = palette.accentRed,
+                        badgeColor = palette.accentCoral,
                         label = stringResource(R.string.label_due_date),
                         value = formattedDate,
                         onClick = { showDatePicker = true },
@@ -511,7 +570,7 @@ fun TaskEditorSheet(
                     )
                     EditorOptionRow(
                         icon = Icons.Outlined.AccessTime,
-                        iconTint = palette.accentBlue,
+                        badgeColor = actionBlue,
                         label = stringResource(R.string.label_due_time),
                         value = formattedTime,
                         onClick = { showTimePicker = true },
@@ -523,36 +582,79 @@ fun TaskEditorSheet(
                         modifier = Modifier.padding(start = 56.dp)
                     )
                     EditorOptionRow(
-                        icon = Icons.Outlined.FormatListBulleted,
-                        iconTint = palette.accentCyan,
+                        icon = Icons.Rounded.Repeat,
+                        badgeColor = palette.accentGreen,
+                        label = stringResource(R.string.label_repeat),
+                        value = stringResource(repeat.labelRes),
+                        onClick = { showRepeatPicker = true },
+                        tag = "editor_repeat_row"
+                    )
+                    HorizontalDivider(
+                        color = palette.separator.copy(alpha = 0.65f),
+                        thickness = 0.5.dp,
+                        modifier = Modifier.padding(start = 56.dp)
+                    )
+                    EditorOptionRow(
+                        icon = Icons.Rounded.Folder,
+                        badgeColor = palette.accentPurple,
                         label = stringResource(R.string.label_list),
                         value = selectedListName,
-                        valueDotColor = palette.accentBlue,
+                        valueDotColor = actionBlue,
                         onClick = { showListPicker = true },
                         tag = "editor_list_row"
                     )
                 }
             }
 
-            // Group 4: Subtasks (PASOS)
+            // Section 3: PRIORIDAD with pill segmented control in logical order (Normal -> Baja -> Media -> Alta)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.staggeredEntrance(index = 2, key = "ed_g3", offsetYDp = 12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.label_priority).uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp)
+                )
+                IosSegmentedControl(
+                    options = TaskPriority.logicalOrder,
+                    selectedOption = priority,
+                    onSelect = { priority = it },
+                    labelProvider = { stringResource(it.labelRes) },
+                    leadingDotColor = null,
+                    trackShape = CircleShape,
+                    thumbShape = CircleShape,
+                    testTagPrefix = "editor_priority",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Section 4: SUBTAREAS
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.staggeredEntrance(index = 3, key = "ed_g4", offsetYDp = 12.dp)
             ) {
                 Text(
                     text = stringResource(R.string.section_subtasks).uppercase(),
-                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 12.dp)
                 )
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = groupCardColor,
                     border = BorderStroke(1.dp, palette.hairline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column {
-                        subtasks.forEachIndexed { index, step ->
+                        subtasks.forEach { step ->
                             key(step.id) {
                                 val isDragging = draggingSubtaskId == step.id
                                 val dragScale by animateFloatAsState(
@@ -561,7 +663,7 @@ fun TaskEditorSheet(
                                     label = "step_drag_scale"
                                 )
                                 val checkBg by animateColorAsState(
-                                    targetValue = if (step.done) palette.accentGray else Color.Transparent,
+                                    targetValue = if (step.done) actionBlue else Color.Transparent,
                                     animationSpec = tween(160),
                                     label = "step_check_bg"
                                 )
@@ -590,12 +692,12 @@ fun TaskEditorSheet(
                                         .background(
                                             if (isDragging) palette.surfaceElevated else Color.Transparent
                                         )
-                                        .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                        .padding(start = 6.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .minimumInteractiveComponentSize()
+                                            .size(48.dp)
                                             .clickable {
                                                 val currentIdx = subtasks.indexOfFirst { it.id == step.id }
                                                 if (currentIdx >= 0) {
@@ -611,10 +713,10 @@ fun TaskEditorSheet(
                                             color = checkBg,
                                             border = BorderStroke(
                                                 1.5.dp,
-                                                if (step.done) palette.accentGray else palette.tertiaryInk
+                                                if (step.done) actionBlue else palette.tertiaryInk
                                             ),
                                             modifier = Modifier
-                                                .size(20.dp)
+                                                .size(21.dp)
                                                 .graphicsLayer {
                                                     scaleX = checkScale
                                                     scaleY = checkScale
@@ -635,14 +737,13 @@ fun TaskEditorSheet(
                                                     Icon(
                                                         imageVector = Icons.Rounded.Check,
                                                         contentDescription = null,
-                                                        tint = if (palette.isDark) Color.Black else Color.White,
+                                                        tint = Color.White,
                                                         modifier = Modifier.size(13.dp)
                                                     )
                                                 }
                                             }
                                         }
                                     }
-                                    Spacer(modifier = Modifier.width(2.dp))
                                     Text(
                                         text = step.title,
                                         style = MaterialTheme.typography.bodyLarge,
@@ -659,8 +760,8 @@ fun TaskEditorSheet(
                                         Icon(
                                             imageVector = Icons.Outlined.Close,
                                             contentDescription = stringResource(R.string.cd_delete_step),
-                                            tint = palette.tertiaryInk,
-                                            modifier = Modifier.size(18.dp)
+                                            tint = palette.tertiaryInk.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                     Box(
@@ -711,20 +812,20 @@ fun TaskEditorSheet(
                                             imageVector = Icons.Rounded.DragHandle,
                                             contentDescription = stringResource(R.string.cd_reorder_step),
                                             tint = if (isDragging) MaterialTheme.colorScheme.onSurface
-                                            else palette.tertiaryInk,
-                                            modifier = Modifier.size(20.dp)
+                                            else palette.tertiaryInk.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
                                 HorizontalDivider(
                                     color = palette.separator.copy(alpha = 0.55f),
                                     thickness = 0.5.dp,
-                                    modifier = Modifier.padding(start = 52.dp)
+                                    modifier = Modifier.padding(start = 54.dp)
                                 )
                             }
                         }
 
-                        // Inline "+ Añadir paso"
+                        // Inline "+ Añadir subtarea"
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -734,17 +835,17 @@ fun TaskEditorSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
+                                tint = actionBlue,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(14.dp))
                             BasicTextField(
                                 value = newStepDraft,
                                 onValueChange = { if (it.length <= 140) newStepDraft = it },
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     color = MaterialTheme.colorScheme.onSurface
                                 ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.secondary),
+                                cursorBrush = SolidColor(actionBlue),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(
@@ -761,7 +862,7 @@ fun TaskEditorSheet(
                                             Text(
                                                 text = stringResource(R.string.action_add_step),
                                                 style = MaterialTheme.typography.bodyLarge,
-                                                color = MaterialTheme.colorScheme.secondary
+                                                color = actionBlue
                                             )
                                         }
                                         inner()
@@ -784,7 +885,7 @@ fun TaskEditorSheet(
                                     Text(
                                         text = stringResource(R.string.action_save),
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.secondary
+                                        color = actionBlue
                                     )
                                 }
                             }
@@ -799,7 +900,7 @@ fun TaskEditorSheet(
 @Composable
 private fun EditorOptionRow(
     icon: ImageVector,
-    iconTint: Color,
+    badgeColor: Color,
     label: String,
     value: String,
     valueDotColor: Color? = null,
@@ -825,13 +926,13 @@ private fun EditorOptionRow(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(iconTint.copy(alpha = 0.16f)),
+                    .background(badgeColor),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = iconTint,
+                    tint = Color.White,
                     modifier = Modifier.size(16.dp)
                 )
             }

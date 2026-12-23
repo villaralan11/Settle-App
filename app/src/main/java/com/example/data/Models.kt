@@ -36,6 +36,20 @@ enum class TaskPriority(val sortRank: Int, val labelRes: Int) {
     companion object {
         fun fromRaw(raw: String?): TaskPriority =
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: NONE
+
+        val logicalOrder: List<TaskPriority> = listOf(NONE, LOW, MEDIUM, HIGH)
+    }
+}
+
+enum class TaskRepeat(val labelRes: Int) {
+    NONE(R.string.repeat_none),
+    DAILY(R.string.repeat_daily),
+    WEEKLY(R.string.repeat_weekly),
+    MONTHLY(R.string.repeat_monthly);
+
+    companion object {
+        fun fromRaw(raw: String?): TaskRepeat =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: NONE
     }
 }
 

@@ -89,6 +89,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -109,6 +110,7 @@ import com.example.auth.onGoogleSignInClicked
 import com.example.data.TaskPriority
 import com.example.data.ThemeMode
 import com.example.ui.components.SettlePhysics
+import com.example.ui.components.glassSheenOnEnter
 import com.example.ui.components.liquidGlassSurface
 import com.example.ui.components.springClickable
 import com.example.ui.components.staggeredEntrance
@@ -189,18 +191,18 @@ fun AuthScreen(
                 .widthIn(max = 480.dp)
                 .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
-            // Top bar with back button & crisp Apple progress indicator
-            Row(
+            // Top bar: centered Settle wordmark + capsule Liquid Glass Page Control
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(top = 6.dp, bottom = 4.dp)
             ) {
                 if (currentStep > 0) {
                     IconButton(
                         onClick = { currentStep -= 1 },
-                        modifier = Modifier.testTag("onboarding_back_button")
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .testTag("onboarding_back_button")
                     ) {
                         Box(
                             modifier = Modifier
@@ -216,40 +218,33 @@ fun AuthScreen(
                             )
                         }
                     }
-                } else {
-                    Spacer(modifier = Modifier.size(48.dp))
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    repeat(TOTAL_STEPS) { index ->
-                        val isActive = index == currentStep
-                        val dotWidth by animateDpAsState(
-                            targetValue = if (isActive) 22.dp else 7.dp,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "step_dot_$index"
-                        )
-                        val dotColor by animateColorAsState(
-                            targetValue = if (isActive) MaterialTheme.colorScheme.primary
-                            else palette.tertiaryInk.copy(alpha = 0.45f),
-                            label = "step_dot_color_$index"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(6.dp)
-                                .width(dotWidth)
-                                .clip(CircleShape)
-                                .background(dotColor)
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.1).sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    CapsulePageControl(
+                        totalSteps = TOTAL_STEPS,
+                        currentStep = currentStep
+                    )
                 }
 
                 if (currentStep == 1) {
                     TextButton(
                         onClick = { currentStep = 2 },
-                        modifier = Modifier.testTag("onboarding_skip_name_button")
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .testTag("onboarding_skip_name_button")
                     ) {
                         Text(
                             text = stringResource(R.string.onboarding_skip),
@@ -257,8 +252,6 @@ fun AuthScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.size(48.dp))
                 }
             }
 
@@ -349,52 +342,67 @@ private fun WelcomeHookStep(
     onGetStarted: () -> Unit,
     onAlreadyHaveAccount: () -> Unit
 ) {
+    val palette = LocalFichasPalette.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.weight(0.65f))
+        Spacer(modifier = Modifier.weight(0.75f))
 
-        GlassWelcomeCardStack(modifier = Modifier.padding(vertical = 8.dp))
+        GlassWelcomeTaskRows(modifier = Modifier.padding(vertical = 8.dp))
 
-        Spacer(modifier = Modifier.height(42.dp))
+        Spacer(modifier = Modifier.weight(0.75f))
 
         Text(
             text = stringResource(R.string.auth_title),
-            style = MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp),
+            style = MaterialTheme.typography.displaySmall.copy(
+                fontSize = 33.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp
+            ),
             color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.staggeredEntrance(index = 3, key = "welcome_title", offsetYDp = 14.dp)
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "Tus tareas simples, organizadas en un espacio limpio y tranquilo.",
-            style = MaterialTheme.typography.bodyLarge,
+            text = stringResource(R.string.auth_subtitle),
+            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            modifier = Modifier
+                .padding(horizontal = 14.dp)
+                .staggeredEntrance(index = 4, key = "welcome_sub", offsetYDp = 12.dp)
         )
 
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.weight(0.62f))
 
         Button(
             onClick = onGetStarted,
-            shape = RoundedCornerShape(14.dp),
+            shape = CircleShape,
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(56.dp)
+                .shadow(
+                    elevation = if (palette.isDark) 18.dp else 10.dp,
+                    shape = CircleShape,
+                    ambientColor = if (palette.isDark) Color(0x38FFFFFF) else Color(0x22000000),
+                    spotColor = if (palette.isDark) Color(0x38FFFFFF) else Color(0x22000000)
+                )
+                .staggeredEntrance(index = 5, key = "welcome_cta", offsetYDp = 14.dp)
                 .testTag("onboarding_get_started_button")
         ) {
             Text(
                 text = stringResource(R.string.onboarding_get_started),
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
             )
         }
 
@@ -404,16 +412,17 @@ private fun WelcomeHookStep(
             onClick = onAlreadyHaveAccount,
             modifier = Modifier
                 .minimumInteractiveComponentSize()
+                .staggeredEntrance(index = 6, key = "welcome_login", offsetYDp = 10.dp)
                 .testTag("onboarding_have_account_button")
         ) {
             Text(
                 text = stringResource(R.string.onboarding_have_account),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.secondary
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                color = palette.accentActionBlue
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
     }
 }
 
@@ -1078,120 +1087,253 @@ private fun GoogleSignInStep(
 }
 
 /**
- * Stacked frosted translucent glass cards with minimal priority dots (Alta / Media / Baja).
+ * Kit-standard capsule Page Control pill in translucent Liquid Glass.
  */
 @Composable
-private fun GlassWelcomeCardStack(modifier: Modifier = Modifier) {
+private fun CapsulePageControl(
+    totalSteps: Int,
+    currentStep: Int,
+    modifier: Modifier = Modifier
+) {
     val palette = LocalFichasPalette.current
-    val infinite = rememberInfiniteTransition(label = "glass_deck_float")
-    val floatOffset by infinite.animateFloat(
-        initialValue = -3f,
-        targetValue = 3f,
+    val pillBg = if (palette.isDark) Color(0xCC1C1C1E) else Color(0xD9FFFFFF)
+    val pillBorder = if (palette.isDark) Color(0x26FFFFFF) else Color(0x18000000)
+
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(pillBg)
+            .border(0.8.dp, pillBorder, CircleShape)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(totalSteps) { index ->
+            val isActive = index == currentStep
+            val dotSize by animateDpAsState(
+                targetValue = if (isActive) 8.dp else 7.dp,
+                animationSpec = spring(
+                    dampingRatio = 0.62f,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "page_dot_size_$index"
+            )
+            val dotColor by animateColorAsState(
+                targetValue = if (isActive) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    if (palette.isDark) Color(0x4DFFFFFF) else Color(0x33000000)
+                },
+                animationSpec = tween(200),
+                label = "page_dot_color_$index"
+            )
+            Box(
+                modifier = Modifier
+                    .size(dotSize)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+        }
+    }
+}
+
+/**
+ * Three real cascading Liquid Glass task rows with subtle priority-tinted top edge glow.
+ */
+@Composable
+private fun GlassWelcomeTaskRows(modifier: Modifier = Modifier) {
+    val palette = LocalFichasPalette.current
+    val infinite = rememberInfiniteTransition(label = "glass_rows_float")
+    val bob by infinite.animateFloat(
+        initialValue = -2.2f,
+        targetValue = 2.2f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "deck_bob"
+        label = "rows_bob"
     )
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(256.dp),
-        contentAlignment = Alignment.Center
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        GlassPreviewCard(
-            dotColor = palette.accentGreen,
-            label = stringResource(R.string.priority_low),
+        LiquidGlassWelcomeTaskRow(
+            accentColor = palette.accentRed,
+            title = stringResource(R.string.onboarding_preview_task_1),
+            meta = stringResource(R.string.onboarding_preview_meta_1),
+            sheenDelayMs = 200L,
             modifier = Modifier
-                .fillMaxWidth(0.84f)
-                .offset(y = (68 + floatOffset * 0.4f).dp)
-                .rotate(-2.2f)
-                .zIndex(1f)
+                .fillMaxWidth(0.96f)
+                .graphicsLayer { translationY = bob * 0.7f }
+                .staggeredEntrance(index = 0, key = "welcome_row_0", offsetYDp = 16.dp)
         )
-        GlassPreviewCard(
-            dotColor = palette.accentAmber,
-            label = stringResource(R.string.priority_medium),
+        LiquidGlassWelcomeTaskRow(
+            accentColor = palette.accentAmber,
+            title = stringResource(R.string.onboarding_preview_task_2),
+            meta = stringResource(R.string.onboarding_preview_meta_2),
+            sheenDelayMs = 380L,
             modifier = Modifier
-                .fillMaxWidth(0.84f)
-                .offset(y = (0 + floatOffset * 0.7f).dp)
-                .rotate(1.0f)
-                .zIndex(2f)
+                .fillMaxWidth(0.91f)
+                .graphicsLayer { translationY = -bob * 0.45f }
+                .staggeredEntrance(index = 1, key = "welcome_row_1", offsetYDp = 16.dp)
         )
-        GlassPreviewCard(
-            dotColor = palette.accentRed,
-            label = stringResource(R.string.priority_high),
+        LiquidGlassWelcomeTaskRow(
+            accentColor = palette.accentGreen,
+            title = stringResource(R.string.onboarding_preview_task_3),
+            meta = stringResource(R.string.onboarding_preview_meta_3),
+            sheenDelayMs = 560L,
             modifier = Modifier
                 .fillMaxWidth(0.84f)
-                .offset(y = (-68 + floatOffset).dp)
-                .rotate(-3.6f)
-                .zIndex(3f)
+                .graphicsLayer { translationY = bob * 0.9f }
+                .staggeredEntrance(index = 2, key = "welcome_row_2", offsetYDp = 16.dp)
         )
     }
 }
 
 @Composable
-private fun GlassPreviewCard(
-    dotColor: Color,
-    label: String,
+private fun LiquidGlassWelcomeTaskRow(
+    accentColor: Color,
+    title: String,
+    meta: String,
+    sheenDelayMs: Long,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalFichasPalette.current
-    val skeleton = if (palette.isDark) Color(0x3DFFFFFF) else Color(0x26000000)
-    val outline = if (palette.isDark) Color(0x33FFFFFF) else Color(0x26000000)
+    val shape = RoundedCornerShape(18.dp)
+    val glassFill = if (palette.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xEB222429),
+                Color(0xD915171B)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xF5FFFFFF),
+                Color(0xE6F4F6FA)
+            )
+        )
+    }
+    val rimBrush = if (palette.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0x38FFFFFF),
+                Color(0x14FFFFFF),
+                Color(0x1FFFFFFF)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFFFFFFFF),
+                Color(0x16000000),
+                Color(0x20000000)
+            )
+        )
+    }
+    val topGlowAlpha = if (palette.isDark) 0.24f else 0.16f
+    val topLineAlpha = if (palette.isDark) 0.85f else 0.65f
 
     Box(
         modifier = modifier
-            .height(82.dp)
-            .liquidGlassSurface(RoundedCornerShape(16.dp), elevation = 14.dp)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .drawBehind {
+                // Soft elliptical ambient priority bloom hugging the top edge with zero hard arc clip
+                val glowRadius = size.width * 0.44f
+                scale(scaleX = 1f, scaleY = 0.17f, pivot = Offset(size.width * 0.5f, 0f)) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accentColor.copy(alpha = topGlowAlpha * 1.15f),
+                                accentColor.copy(alpha = topGlowAlpha * 0.42f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.5f, 0f),
+                            radius = glowRadius
+                        ),
+                        center = Offset(size.width * 0.5f, 0f),
+                        radius = glowRadius
+                    )
+                }
+            }
+            .shadow(
+                elevation = if (palette.isDark) 12.dp else 8.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.55f else 0.10f),
+                spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.55f else 0.10f)
+            )
+            .clip(shape)
+            .background(glassFill)
+            .border(0.9.dp, rimBrush, shape)
+            .glassSheenOnEnter(key = title, delayMs = sheenDelayMs)
+            .drawBehind {
+                // Inner top glass reflection bloom
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = topGlowAlpha * 0.7f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.5f, 0f),
+                        radius = size.width * 0.46f
+                    ),
+                    size = Size(size.width, size.height * 0.55f)
+                )
+                // Crisp specular hairline shimmer along the top edge
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            accentColor.copy(alpha = topLineAlpha),
+                            Color.White.copy(alpha = if (palette.isDark) 0.85f else 0.95f),
+                            accentColor.copy(alpha = topLineAlpha),
+                            Color.Transparent
+                        )
+                    ),
+                    start = Offset(size.width * 0.12f, 0.7.dp.toPx()),
+                    end = Offset(size.width * 0.88f, 0.7.dp.toPx()),
+                    strokeWidth = 1.6.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+            .padding(horizontal = 16.dp, vertical = 15.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .border(1.5.dp, outline, RoundedCornerShape(6.dp))
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, accentColor, CircleShape)
             )
-            Column(
+            Row(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.88f)
-                        .height(6.dp)
-                        .clip(CircleShape)
-                        .background(skeleton)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.56f)
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(skeleton.copy(alpha = 0.65f))
+                Text(
+                    text = "  ·  $meta",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
-                Spacer(modifier = Modifier.height(1.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
         }
     }

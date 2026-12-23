@@ -5,10 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.DateHelper
 import com.example.data.FichasRepository
+import com.example.data.LocalPrefsStore
 import com.example.data.SubtaskItem
 import com.example.data.TaskItem
 import com.example.data.TaskList
 import com.example.data.TaskPriority
+import com.example.data.TaskRepeat
 import com.example.data.UiState
 import com.example.data.UserPreferences
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -57,8 +59,12 @@ class FichasViewModel(
     private val repository: FichasRepository,
     val currentUserId: String,
     val userDisplayName: String,
-    val userEmail: String
+    val userEmail: String,
+    private val localPrefsStore: LocalPrefsStore? = null
 ) : ViewModel() {
+
+    fun loadTaskRepeat(taskId: String): TaskRepeat =
+        localPrefsStore?.loadTaskRepeat(taskId) ?: TaskRepeat.NONE
 
     val tasksState: StateFlow<UiState<List<TaskItem>>> = repository.observeTasks(currentUserId)
         .map<List<TaskItem>, UiState<List<TaskItem>>> { raw ->
@@ -244,14 +250,15 @@ class FichasViewModel(
         listName: String,
         dueDate: String,
         dueTime: String,
-        subtasks: List<SubtaskItem>
+        subtasks: List<SubtaskItem>,
+        repeat: TaskRepeat = TaskRepeat.NONE
     ) {
         if (title.trim().isEmpty()) {
             emitMessage("Escribe un título para guardar la ficha.")
             return
         }
         _isSaving.value = true
-        val result = if (existingTask == null) {
+        val result: Result<String> = if (existingTask == null) {
             repository.createTask(
                 title = title,
                 notes = notes,
@@ -264,7 +271,7 @@ class FichasViewModel(
                 onServerError = { err ->
                     emitMessage(err.localizedMessage ?: "No se pudo guardar la ficha.")
                 }
-            ).map { }
+            )
         } else {
             repository.updateTask(
                 taskId = existingTask.id,
@@ -280,10 +287,11 @@ class FichasViewModel(
                 onServerError = { err ->
                     emitMessage(err.localizedMessage ?: "No se pudo guardar la ficha.")
                 }
-            )
+            ).map { existingTask.id }
         }
         _isSaving.value = false
-        result.onSuccess {
+        result.onSuccess { savedTaskId ->
+            localPrefsStore?.saveTaskRepeat(savedTaskId, repeat)
             closeEditor()
         }.onFailure { err ->
             emitMessage(err.localizedMessage ?: "No se pudo guardar la ficha.")

@@ -39,3 +39,9 @@ val IosGreenLight = Color(0xFF34C759)
 val IosBlueLight = Color(0xFF007AFF)
 val IosCyanLight = Color(0xFF32ADE6)
 val IosGrayLight = Color(0xFF8E8E93)
+
+// Shared Figma kit accents
+val IosActionBlue = Color(0xFF0088FF)
+val IosPurpleDark = Color(0xFFBF5AF2)
+val IosPurpleLight = Color(0xFFAF52DE)
+val IosCoralBadge = Color(0xFFFF5E5A)

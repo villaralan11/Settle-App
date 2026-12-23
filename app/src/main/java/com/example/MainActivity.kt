@@ -69,6 +69,7 @@ import com.example.data.FichasRepository
 import com.example.data.LocalAppPrefs
 import com.example.data.LocalPrefsStore
 import com.example.data.TaskPriority
+import com.example.data.TaskRepeat
 import com.example.data.ThemeMode
 import com.example.data.UiState
 import com.example.notifications.ReminderScheduler
@@ -214,7 +215,8 @@ private fun AuthenticatedFichasApp(
                     repository = FichasRepository(db),
                     currentUserId = currentUserId,
                     userDisplayName = userDisplayName,
-                    userEmail = userEmail
+                    userEmail = userEmail,
+                    localPrefsStore = LocalPrefsStore(app)
                 )
             }
         }
@@ -457,8 +459,9 @@ private fun AuthenticatedFichasApp(
             availableLists = availableLists,
             isSaving = isSaving,
             initialDueDate = editorInitialDate,
+            initialRepeat = editingTask?.let { vm.loadTaskRepeat(it.id) } ?: TaskRepeat.NONE,
             onDismiss = { vm.closeEditor() },
-            onSave = { title, notes, priority, listId, listName, dueDate, dueTime, subtasks ->
+            onSave = { title, notes, priority, listId, listName, dueDate, dueTime, subtasks, repeat ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     dueDate.isNotBlank() && dueTime.isNotBlank()
                 ) {
@@ -479,7 +482,8 @@ private fun AuthenticatedFichasApp(
                     listName = listName,
                     dueDate = dueDate,
                     dueTime = dueTime,
-                    subtasks = subtasks
+                    subtasks = subtasks,
+                    repeat = repeat
                 )
             }
         )

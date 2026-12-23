@@ -1,10 +1,16 @@
 <resources>
     <string name="app_name">Settle</string>
-    <string name="auth_title">Bienvenido a Settle</string>
-    <string name="auth_subtitle">Tus tareas simples, organizadas por prioridad en un mazo limpio y tranquilo.</string>
+    <string name="auth_title">Tus tareas, sin ruido</string>
+    <string name="auth_subtitle">Organiza listas, subtareas y prioridades en un espacio claro y tranquilo.</string>
     <string name="auth_sign_in_google">Continuar con Google</string>
     <string name="auth_error_generic">No se pudo iniciar sesión. Inténtalo de nuevo.</string>
     <string name="auth_hero_desc">Ilustración de fichas de tareas apiladas por prioridad</string>
+    <string name="onboarding_preview_task_1">Presentación del proyecto</string>
+    <string name="onboarding_preview_meta_1">Trabajo</string>
+    <string name="onboarding_preview_task_2">Comprar ingredientes</string>
+    <string name="onboarding_preview_meta_2">18:45</string>
+    <string name="onboarding_preview_task_3">Leer capítulo 4</string>
+    <string name="onboarding_preview_meta_3">Estudio</string>
 
     <string name="onboarding_get_started">Empezar</string>
     <string name="onboarding_continue">Continuar</string>
@@ -43,7 +49,7 @@
     <string name="action_share">Compartir</string>
     <string name="action_back">Volver</string>
     <string name="action_close">Cerrar</string>
-    <string name="action_add_step">Añadir paso</string>
+    <string name="action_add_step">Añadir subtarea</string>
     <string name="action_new_list">Nueva lista</string>
     <string name="action_sign_out">Cerrar sesión</string>
     <string name="action_retry">Reintentar</string>
@@ -60,14 +66,14 @@
     <string name="screen_settings_title">Ajustes</string>
     <string name="section_my_lists">Mis listas</string>
     <string name="section_in_deck">En tu pila</string>
-    <string name="section_subtasks">Pasos</string>
+    <string name="section_subtasks">Subtareas</string>
     <string name="section_completed">Completadas</string>
     <string name="action_save">Guardar</string>
     <string name="action_delete_task">Eliminar ficha</string>
-    <string name="action_new_task_title">Nueva ficha</string>
-    <string name="action_edit_task_title">Editar ficha</string>
+    <string name="action_new_task_title">Nueva tarea</string>
+    <string name="action_edit_task_title">Editar tarea</string>
     <string name="cd_filter_tasks">Filtrar fichas</string>
-    <string name="cd_reorder_step">Reordenar paso</string>
+    <string name="cd_reorder_step">Reordenar subtarea</string>
 
     <string name="label_all_dates">Todas</string>
     <string name="label_today">Hoy</string>
@@ -79,6 +85,11 @@
     <string name="label_task_notes">Notas</string>
     <string name="label_due_date">Fecha</string>
     <string name="label_due_time">Hora</string>
+    <string name="label_repeat">Repetir</string>
+    <string name="repeat_none">Nunca</string>
+    <string name="repeat_daily">Diariamente</string>
+    <string name="repeat_weekly">Semanalmente</string>
+    <string name="repeat_monthly">Mensualmente</string>
     <string name="label_list">Lista</string>
     <string name="label_default_list">Personal</string>
     <string name="label_search_placeholder">Buscar fichas…</string>

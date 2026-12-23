@@ -69,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -730,6 +731,8 @@ fun <T> IosSegmentedControl(
     onSelect: (T) -> Unit,
     labelProvider: @Composable (T) -> String,
     leadingDotColor: ((T) -> Color?)? = null,
+    trackShape: Shape = RoundedCornerShape(12.dp),
+    thumbShape: Shape = RoundedCornerShape(9.dp),
     testTagPrefix: String = "segment",
     modifier: Modifier = Modifier
 ) {
@@ -746,9 +749,9 @@ fun <T> IosSegmentedControl(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(trackShape)
             .background(if (palette.isDark) Color(0xFF1C1C1E) else palette.surfaceElevated)
-            .border(1.dp, palette.hairline, RoundedCornerShape(12.dp))
+            .border(1.dp, palette.hairline, trackShape)
             .padding(3.dp)
     ) {
         val segmentWidth = if (options.isEmpty()) 0.dp else maxWidth / options.size.toFloat()
@@ -765,12 +768,12 @@ fun <T> IosSegmentedControl(
                             y = 0
                         )
                     }
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(thumbShape)
                     .background(palette.segmentThumb)
                     .border(
                         width = 0.5.dp,
                         color = if (palette.isDark) Color(0x1FFFFFFF) else Color(0x10000000),
-                        shape = RoundedCornerShape(9.dp)
+                        shape = thumbShape
                     )
             )
         }
@@ -791,7 +794,7 @@ fun <T> IosSegmentedControl(
                         .weight(1f)
                         .height(36.dp)
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(thumbShape)
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelect(option)

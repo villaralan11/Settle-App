@@ -49,7 +49,10 @@ data class FichasPalette(
     val accentGreen: Color,
     val accentRed: Color,
     val accentAmber: Color,
-    val accentGray: Color
+    val accentGray: Color,
+    val accentActionBlue: Color,
+    val accentPurple: Color,
+    val accentCoral: Color
 )
 
 private val LightFichasPalette = FichasPalette(
@@ -110,7 +113,10 @@ private val LightFichasPalette = FichasPalette(
     accentGreen = IosGreenLight,
     accentRed = IosRedLight,
     accentAmber = IosOrangeLight,
-    accentGray = IosGrayLight
+    accentGray = IosGrayLight,
+    accentActionBlue = IosActionBlue,
+    accentPurple = IosPurpleLight,
+    accentCoral = IosCoralBadge
 )
 
 private val DarkFichasPalette = FichasPalette(
@@ -171,7 +177,10 @@ private val DarkFichasPalette = FichasPalette(
     accentGreen = IosGreenDark,
     accentRed = IosRedDark,
     accentAmber = IosOrangeDark,
-    accentGray = IosGrayDark
+    accentGray = IosGrayDark,
+    accentActionBlue = IosActionBlue,
+    accentPurple = IosPurpleDark,
+    accentCoral = IosCoralBadge
 )
 
 val LocalFichasPalette = staticCompositionLocalOf { DarkFichasPalette }

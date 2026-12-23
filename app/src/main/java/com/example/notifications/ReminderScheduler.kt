@@ -8,14 +8,20 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.example.R
+import com.example.data.LocalPrefsStore
 import com.example.data.TaskItem
+import com.example.data.TaskRepeat
 import java.util.Calendar
+import java.util.Locale
 
 object ReminderScheduler {
     const val CHANNEL_ID = "settle_task_reminders"
     const val EXTRA_TASK_ID = "extra_task_id"
     const val EXTRA_TASK_TITLE = "extra_task_title"
     const val EXTRA_TASK_SUBTITLE = "extra_task_subtitle"
+    const val EXTRA_DUE_DATE = "extra_due_date"
+    const val EXTRA_DUE_TIME = "extra_due_time"
+    const val EXTRA_REPEAT = "extra_repeat"
 
     private const val PREFS_NAME = "settle_reminders"
     private const val KEY_SCHEDULED_IDS = "scheduled_ids"
@@ -74,11 +80,15 @@ object ReminderScheduler {
 
         ensureChannel(appContext)
         val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val repeat = LocalPrefsStore(appContext).loadTaskRepeat(task.id)
         val pendingIntent = buildPendingIntent(
             context = appContext,
             taskId = task.id,
             title = task.title,
-            subtitle = task.notes.ifBlank { task.listName }
+            subtitle = task.notes.ifBlank { task.listName },
+            dueDate = task.dueDate,
+            dueTime = task.dueTime,
+            repeat = repeat
         )
 
         try {
@@ -148,18 +158,50 @@ object ReminderScheduler {
         prefs.edit().putStringSet(KEY_SCHEDULED_IDS, activeIds).apply()
     }
 
+    fun nextOccurrenceDate(dueDate: String, repeat: TaskRepeat): String? {
+        if (repeat == TaskRepeat.NONE || dueDate.isBlank()) return null
+        val parts = dueDate.split("-")
+        if (parts.size != 3) return null
+        val year = parts[0].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull()?.minus(1) ?: return null
+        val day = parts[2].toIntOrNull() ?: return null
+        val cal = Calendar.getInstance().apply {
+            clear()
+            set(year, month, day)
+        }
+        when (repeat) {
+            TaskRepeat.DAILY -> cal.add(Calendar.DAY_OF_YEAR, 1)
+            TaskRepeat.WEEKLY -> cal.add(Calendar.WEEK_OF_YEAR, 1)
+            TaskRepeat.MONTHLY -> cal.add(Calendar.MONTH, 1)
+            TaskRepeat.NONE -> return null
+        }
+        return String.format(
+            Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
     private fun requestCodeFor(taskId: String): Int = taskId.hashCode() and 0x7FFFFFFF
 
     private fun buildPendingIntent(
         context: Context,
         taskId: String,
         title: String,
-        subtitle: String
+        subtitle: String,
+        dueDate: String,
+        dueTime: String,
+        repeat: TaskRepeat
     ): PendingIntent {
         val intent = Intent(context, ReminderReceiver::class.java).apply {
             putExtra(EXTRA_TASK_ID, taskId)
             putExtra(EXTRA_TASK_TITLE, title)
             putExtra(EXTRA_TASK_SUBTITLE, subtitle)
+            putExtra(EXTRA_DUE_DATE, dueDate)
+            putExtra(EXTRA_DUE_TIME, dueTime)
+            putExtra(EXTRA_REPEAT, repeat.name)
         }
         return PendingIntent.getBroadcast(
             context,

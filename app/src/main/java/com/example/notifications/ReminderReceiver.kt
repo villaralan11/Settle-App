@@ -12,6 +12,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.TaskItem
+import com.example.data.TaskRepeat
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -20,6 +22,24 @@ class ReminderReceiver : BroadcastReceiver() {
             ?.ifBlank { context.getString(R.string.app_name) }
             ?: context.getString(R.string.app_name)
         val subtitle = intent.getStringExtra(ReminderScheduler.EXTRA_TASK_SUBTITLE).orEmpty()
+        val dueDate = intent.getStringExtra(ReminderScheduler.EXTRA_DUE_DATE).orEmpty()
+        val dueTime = intent.getStringExtra(ReminderScheduler.EXTRA_DUE_TIME).orEmpty()
+        val repeat = TaskRepeat.fromRaw(intent.getStringExtra(ReminderScheduler.EXTRA_REPEAT))
+
+        val nextDate = ReminderScheduler.nextOccurrenceDate(dueDate, repeat)
+        if (taskId.isNotBlank() && nextDate != null && dueTime.isNotBlank()) {
+            ReminderScheduler.schedule(
+                context = context,
+                task = TaskItem(
+                    id = taskId,
+                    title = title,
+                    notes = subtitle,
+                    dueDate = nextDate,
+                    dueTime = dueTime,
+                    completed = false
+                )
+            )
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(

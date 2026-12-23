@@ -672,7 +672,7 @@ class ScreenshotCaptureTest {
                 isSaving = false,
                 initialDueDate = today,
                 onDismiss = {},
-                onSave = { _, _, _, _, _, _, _, _ -> }
+                onSave = { _, _, _, _, _, _, _, _, _ -> }
             )
         }
     }
@@ -686,7 +686,7 @@ class ScreenshotCaptureTest {
                 isSaving = false,
                 initialDueDate = today,
                 onDismiss = {},
-                onSave = { _, _, _, _, _, _, _, _ -> }
+                onSave = { _, _, _, _, _, _, _, _, _ -> }
             )
         }
     }
@@ -699,7 +699,7 @@ class ScreenshotCaptureTest {
                 availableLists = lists,
                 isSaving = false,
                 onDismiss = {},
-                onSave = { _, _, _, _, _, _, _, _ -> }
+                onSave = { _, _, _, _, _, _, _, _, _ -> }
             )
         }
     }
@@ -712,7 +712,7 @@ class ScreenshotCaptureTest {
                 availableLists = lists,
                 isSaving = false,
                 onDismiss = {},
-                onSave = { _, _, _, _, _, _, _, _ -> }
+                onSave = { _, _, _, _, _, _, _, _, _ -> }
             )
         }
     }
@@ -730,7 +730,7 @@ class ScreenshotCaptureTest {
                 availableLists = lists,
                 isSaving = false,
                 onDismiss = {},
-                onSave = { _, _, _, _, _, _, _, _ -> }
+                onSave = { _, _, _, _, _, _, _, _, _ -> }
             )
         }
     }
@@ -748,7 +748,43 @@ class ScreenshotCaptureTest {
                 availableLists = lists,
                 isSaving = false,
                 onDismiss = {},
-                onSave = { _, _, _, _, _, _, _, _ -> }
+                onSave = { _, _, _, _, _, _, _, _, _ -> }
+            )
+        }
+    }
+    @Test fun shot51_editor_selector_repetir_claro() = capture(
+        "51_editor_selector_repetir_claro.png",
+        extraDelayMs = 800L,
+        expectDialog = true,
+        interact = { clickTag("editor_repeat_row") }
+    ) {
+        AppShell(false) {
+            TodayContent()
+            TaskEditorSheet(
+                existingTask = tasks.first(),
+                defaultPriority = TaskPriority.HIGH,
+                availableLists = lists,
+                isSaving = false,
+                onDismiss = {},
+                onSave = { _, _, _, _, _, _, _, _, _ -> }
+            )
+        }
+    }
+    @Test fun shot52_editor_selector_repetir_oscuro() = capture(
+        "52_editor_selector_repetir_oscuro.png",
+        extraDelayMs = 800L,
+        expectDialog = true,
+        interact = { clickTag("editor_repeat_row") }
+    ) {
+        AppShell(true) {
+            TodayContent()
+            TaskEditorSheet(
+                existingTask = tasks.first(),
+                defaultPriority = TaskPriority.HIGH,
+                availableLists = lists,
+                isSaving = false,
+                onDismiss = {},
+                onSave = { _, _, _, _, _, _, _, _, _ -> }
             )
         }
     }
