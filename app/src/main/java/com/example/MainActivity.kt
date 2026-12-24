@@ -219,7 +219,9 @@ private fun AuthenticatedFichasApp(
                     currentUserId = currentUserId,
                     userDisplayName = userDisplayName,
                     userEmail = userEmail,
-                    localPrefsStore = LocalPrefsStore(app)
+                    localPrefsStore = LocalPrefsStore(app),
+                    onScheduleReminder = { task -> ReminderScheduler.schedule(app, task) },
+                    onCancelReminder = { taskId -> ReminderScheduler.cancel(app, taskId) }
                 )
             }
         }

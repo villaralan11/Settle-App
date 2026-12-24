@@ -60,7 +60,9 @@ class FichasViewModel(
     val currentUserId: String,
     val userDisplayName: String,
     val userEmail: String,
-    private val localPrefsStore: LocalPrefsStore? = null
+    private val localPrefsStore: LocalPrefsStore? = null,
+    private val onScheduleReminder: (TaskItem) -> Unit = {},
+    private val onCancelReminder: (String) -> Unit = {}
 ) : ViewModel() {
 
     fun loadTaskRepeat(taskId: String): TaskRepeat =
@@ -292,6 +294,20 @@ class FichasViewModel(
         _isSaving.value = false
         result.onSuccess { savedTaskId ->
             localPrefsStore?.saveTaskRepeat(savedTaskId, repeat)
+            val savedTask = TaskItem(
+                id = savedTaskId,
+                title = title.trim(),
+                notes = notes.trim(),
+                listName = listName.trim(),
+                dueDate = dueDate.trim(),
+                dueTime = dueTime.trim(),
+                completed = existingTask?.completed ?: false
+            )
+            if (savedTask.completed) {
+                onCancelReminder(savedTaskId)
+            } else {
+                onScheduleReminder(savedTask)
+            }
             closeEditor()
         }.onFailure { err ->
             emitMessage(err.localizedMessage ?: "No se pudo guardar la ficha.")
@@ -307,6 +323,11 @@ class FichasViewModel(
                 emitMessage("No se pudo actualizar el estado de la ficha.")
             }
         ).onSuccess {
+            if (nextCompleted) {
+                onCancelReminder(task.id)
+            } else {
+                onScheduleReminder(task.copy(completed = false))
+            }
             emitMessage(
                 text = if (nextCompleted) "Ficha completada" else "Ficha marcada pendiente",
                 actionLabel = "Deshacer",
@@ -317,7 +338,13 @@ class FichasViewModel(
                         onServerError = {
                             emitMessage("No se pudo deshacer el cambio.")
                         }
-                    ).onFailure {
+                    ).onSuccess {
+                        if (task.completed) {
+                            onCancelReminder(task.id)
+                        } else {
+                            onScheduleReminder(task.copy(completed = false))
+                        }
+                    }.onFailure {
                         emitMessage("No se pudo deshacer el cambio.")
                     }
                 }
@@ -375,12 +402,15 @@ class FichasViewModel(
     }
 
     fun deleteTask(task: TaskItem) {
+        val savedRepeat = localPrefsStore?.loadTaskRepeat(task.id) ?: TaskRepeat.NONE
         repository.deleteTask(
             taskId = task.id,
             onServerError = {
                 emitMessage("No se pudo eliminar la ficha.")
             }
         ).onSuccess {
+            onCancelReminder(task.id)
+            localPrefsStore?.deleteTaskRepeat(task.id)
             if (_selectedTaskId.value == task.id) {
                 _selectedTaskId.value = null
             }
@@ -388,12 +418,23 @@ class FichasViewModel(
                 text = "Ficha eliminada",
                 actionLabel = "Deshacer",
                 onAction = {
+                    if (savedRepeat != TaskRepeat.NONE) {
+                        localPrefsStore?.saveTaskRepeat(task.id, savedRepeat)
+                    }
                     repository.restoreTask(
                         task = task,
                         onServerError = {
+                            localPrefsStore?.deleteTaskRepeat(task.id)
+                            onCancelReminder(task.id)
                             emitMessage("No se pudo restaurar la ficha.")
                         }
-                    ).onFailure {
+                    ).onSuccess {
+                        if (!task.completed) {
+                            onScheduleReminder(task)
+                        }
+                    }.onFailure {
+                        localPrefsStore?.deleteTaskRepeat(task.id)
+                        onCancelReminder(task.id)
                         emitMessage("No se pudo restaurar la ficha.")
                     }
                 }

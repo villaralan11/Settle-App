@@ -22,22 +22,24 @@ class ReminderReceiver : BroadcastReceiver() {
             ?.ifBlank { context.getString(R.string.app_name) }
             ?: context.getString(R.string.app_name)
         val subtitle = intent.getStringExtra(ReminderScheduler.EXTRA_TASK_SUBTITLE).orEmpty()
-        val dueDate = intent.getStringExtra(ReminderScheduler.EXTRA_DUE_DATE).orEmpty()
+        val originalDueDate = intent.getStringExtra(ReminderScheduler.EXTRA_DUE_DATE).orEmpty()
         val dueTime = intent.getStringExtra(ReminderScheduler.EXTRA_DUE_TIME).orEmpty()
         val repeat = TaskRepeat.fromRaw(intent.getStringExtra(ReminderScheduler.EXTRA_REPEAT))
+        val scheduledTrigger = intent.getLongExtra(ReminderScheduler.EXTRA_TRIGGER_MILLIS, 0L)
 
-        val nextDate = ReminderScheduler.nextOccurrenceDate(dueDate, repeat)
-        if (taskId.isNotBlank() && nextDate != null && dueTime.isNotBlank()) {
+        if (taskId.isNotBlank() && repeat != TaskRepeat.NONE && originalDueDate.isNotBlank() && dueTime.isNotBlank()) {
+            val rescheduleFrom = maxOf(System.currentTimeMillis(), scheduledTrigger)
             ReminderScheduler.schedule(
                 context = context,
                 task = TaskItem(
                     id = taskId,
                     title = title,
                     notes = subtitle,
-                    dueDate = nextDate,
+                    dueDate = originalDueDate,
                     dueTime = dueTime,
                     completed = false
-                )
+                ),
+                nowMillis = rescheduleFrom
             )
         }
 

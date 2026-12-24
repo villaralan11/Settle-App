@@ -599,8 +599,8 @@ fun DayPillStrip(
 fun FloatingPillBottomBar(
     selectedTab: FichasTab,
     onSelectTab: (FichasTab) -> Unit,
-    backdrop: Backdrop? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null
 ) {
     val palette = LocalFichasPalette.current
     val items = listOf(
