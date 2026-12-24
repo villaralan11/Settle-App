@@ -29,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -52,8 +53,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.ShoppingBasket
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Person
@@ -87,9 +92,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -100,6 +105,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -110,7 +116,6 @@ import com.example.auth.onGoogleSignInClicked
 import com.example.data.TaskPriority
 import com.example.data.ThemeMode
 import com.example.ui.components.SettlePhysics
-import com.example.ui.components.glassSheenOnEnter
 import com.example.ui.components.liquidGlassSurface
 import com.example.ui.components.springClickable
 import com.example.ui.components.staggeredEntrance
@@ -141,8 +146,10 @@ fun AuthScreen(
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val palette = LocalFichasPalette.current
+    val welcomeBackground = if (palette.isDark) Color(0xFF0E1117) else Color(0xFFF7F7F4)
     val animatedBackground by animateColorAsState(
-        targetValue = MaterialTheme.colorScheme.background,
+        targetValue = if (currentStep == 0) welcomeBackground else MaterialTheme.colorScheme.background,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "onboarding_bg"
     )
@@ -163,7 +170,6 @@ fun AuthScreen(
         currentStep = (currentStep - 1).coerceAtLeast(0)
     }
 
-    val palette = LocalFichasPalette.current
     val subtleGlow = if (palette.isDark) Color(0x14FFFFFF) else Color(0x33FFFFFF)
 
     Box(
@@ -171,15 +177,68 @@ fun AuthScreen(
             .fillMaxSize()
             .background(animatedBackground)
             .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(subtleGlow, Color.Transparent),
-                        center = Offset(size.width * 0.5f, size.height * 0.34f),
-                        radius = size.width * 0.72f
-                    ),
-                    radius = size.width * 0.72f,
-                    center = Offset(size.width * 0.5f, size.height * 0.34f)
-                )
+                if (currentStep == 0) {
+                    val isDark = palette.isDark
+                    // Diffused pastel aura behind the tilted card stack
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                if (isDark) Color(0x363AC17C) else Color(0x307EE2B8),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.68f, size.height * 0.24f),
+                            radius = size.width * 0.62f
+                        ),
+                        center = Offset(size.width * 0.68f, size.height * 0.24f),
+                        radius = size.width * 0.62f
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                if (isDark) Color(0x304D6FE3) else Color(0x2899C5FF),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.36f, size.height * 0.16f),
+                            radius = size.width * 0.56f
+                        ),
+                        center = Offset(size.width * 0.36f, size.height * 0.16f),
+                        radius = size.width * 0.56f
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                if (isDark) Color(0x267A51B5) else Color(0x24E7C9F8),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.28f, size.height * 0.36f),
+                            radius = size.width * 0.52f
+                        ),
+                        center = Offset(size.width * 0.28f, size.height * 0.36f),
+                        radius = size.width * 0.52f
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                if (isDark) Color(0x2434A79A) else Color(0x249EEBE0),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.72f, size.height * 0.38f),
+                            radius = size.width * 0.48f
+                        ),
+                        center = Offset(size.width * 0.72f, size.height * 0.38f),
+                        radius = size.width * 0.48f
+                    )
+                } else {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(subtleGlow, Color.Transparent),
+                            center = Offset(size.width * 0.5f, size.height * 0.34f),
+                            radius = size.width * 0.72f
+                        ),
+                        radius = size.width * 0.72f,
+                        center = Offset(size.width * 0.5f, size.height * 0.34f)
+                    )
+                }
             }
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding(),
@@ -191,13 +250,17 @@ fun AuthScreen(
                 .widthIn(max = 480.dp)
                 .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
-            // Top bar: centered Settle wordmark + capsule Liquid Glass Page Control
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp, bottom = 4.dp)
+            // Hide top chrome on Welcome step for an open, distraction-free hero layout
+            AnimatedVisibility(
+                visible = currentStep > 0,
+                enter = fadeIn(tween(220)),
+                exit = fadeOut(tween(140))
             ) {
-                if (currentStep > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 4.dp)
+                ) {
                     IconButton(
                         onClick = { currentStep -= 1 },
                         modifier = Modifier
@@ -218,39 +281,39 @@ fun AuthScreen(
                             )
                         }
                     }
-                }
 
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.1).sp
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    CapsulePageControl(
-                        totalSteps = TOTAL_STEPS,
-                        currentStep = currentStep
-                    )
-                }
-
-                if (currentStep == 1) {
-                    TextButton(
-                        onClick = { currentStep = 2 },
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .testTag("onboarding_skip_name_button")
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.onboarding_skip),
-                            style = MaterialTheme.typography.labelLarge,
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.1).sp
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        CapsulePageControl(
+                            totalSteps = TOTAL_STEPS,
+                            currentStep = currentStep
+                        )
+                    }
+
+                    if (currentStep == 1) {
+                        TextButton(
+                            onClick = { currentStep = 2 },
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .testTag("onboarding_skip_name_button")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.onboarding_skip),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -343,83 +406,171 @@ private fun WelcomeHookStep(
     onAlreadyHaveAccount: () -> Unit
 ) {
     val palette = LocalFichasPalette.current
+    val headlineColor = if (palette.isDark) Color(0xFFFFFFFF) else Color(0xFF15181E)
+    val subtitleColor = if (palette.isDark) Color(0xFF9BA2AE) else Color(0xFF5E6470)
+    val ctaContainer = if (palette.isDark) Color(0xFFFFFFFF) else Color(0xFF14161A)
+    val ctaContent = if (palette.isDark) Color(0xFF14161A) else Color(0xFFFFFFFF)
+    val secondaryLinkColor = if (palette.isDark) Color(0xFF8C93A0) else Color(0xFF636973)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.Start
     ) {
-        Spacer(modifier = Modifier.weight(0.75f))
+        Spacer(modifier = Modifier.weight(0.65f))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        GlassWelcomeTaskRows(modifier = Modifier.padding(vertical = 8.dp))
-
-        Spacer(modifier = Modifier.weight(0.75f))
-
-        Text(
-            text = stringResource(R.string.auth_title),
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontSize = 33.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp
-            ),
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.staggeredEntrance(index = 3, key = "welcome_title", offsetYDp = 14.dp)
+        WelcomeFloatingCardStack(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.weight(0.85f))
+        Spacer(modifier = Modifier.height(28.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .staggeredEntrance(index = 3, key = "welcome_title", offsetYDp = 14.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Text(
+                text = stringResource(R.string.auth_title_line_1),
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontSize = 42.sp,
+                    lineHeight = 45.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-1.4).sp
+                ),
+                color = headlineColor
+            )
+            Column(
+                modifier = Modifier.width(IntrinsicSize.Max),
+                horizontalAlignment = Alignment.Start
+            ) {
+                Text(
+                    text = stringResource(R.string.auth_title_line_2),
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontSize = 42.sp,
+                        lineHeight = 45.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-1.4).sp
+                    ),
+                    color = headlineColor
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                ) {
+                    val strokeW = 3.8.dp.toPx()
+                    val path = Path().apply {
+                        moveTo(strokeW * 0.5f, size.height * 0.72f)
+                        quadraticTo(
+                            size.width * 0.48f,
+                            size.height * 0.05f,
+                            size.width - strokeW * 0.5f,
+                            size.height * 0.80f
+                        )
+                    }
+                    drawPath(
+                        path = path,
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color(0xFF67D6A2),
+                                Color(0xFF69CED6),
+                                Color(0xFF7FA2F7)
+                            )
+                        ),
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
 
         Text(
             text = stringResource(R.string.auth_subtitle),
-            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 16.sp,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.Normal
+            ),
+            color = subtitleColor,
+            textAlign = TextAlign.Start,
             modifier = Modifier
-                .padding(horizontal = 14.dp)
+                .fillMaxWidth(0.95f)
                 .staggeredEntrance(index = 4, key = "welcome_sub", offsetYDp = 12.dp)
         )
 
-        Spacer(modifier = Modifier.weight(0.62f))
+        Spacer(modifier = Modifier.weight(0.45f))
+        Spacer(modifier = Modifier.height(34.dp))
 
         Button(
             onClick = onGetStarted,
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
+                containerColor = ctaContainer,
+                contentColor = ctaContent
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .height(58.dp)
                 .shadow(
-                    elevation = if (palette.isDark) 18.dp else 10.dp,
+                    elevation = if (palette.isDark) 0.dp else 12.dp,
                     shape = CircleShape,
-                    ambientColor = if (palette.isDark) Color(0x38FFFFFF) else Color(0x22000000),
-                    spotColor = if (palette.isDark) Color(0x38FFFFFF) else Color(0x22000000)
+                    ambientColor = Color.Black.copy(alpha = 0.20f),
+                    spotColor = Color.Black.copy(alpha = 0.20f)
                 )
                 .staggeredEntrance(index = 5, key = "welcome_cta", offsetYDp = 14.dp)
                 .testTag("onboarding_get_started_button")
         ) {
-            Text(
-                text = stringResource(R.string.onboarding_get_started),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_get_started),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp
+                    )
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        TextButton(
-            onClick = onAlreadyHaveAccount,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .staggeredEntrance(index = 6, key = "welcome_login", offsetYDp = 10.dp)
-                .testTag("onboarding_have_account_button")
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = stringResource(R.string.onboarding_have_account),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                color = palette.accentActionBlue
-            )
+            TextButton(
+                onClick = onAlreadyHaveAccount,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .staggeredEntrance(index = 6, key = "welcome_login", offsetYDp = 10.dp)
+                    .testTag("onboarding_have_account_button")
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_have_account),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = secondaryLinkColor
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -1138,202 +1289,362 @@ private fun CapsulePageControl(
 }
 
 /**
- * Three real cascading Liquid Glass task rows with subtle priority-tinted top edge glow.
+ * Three overlapping tilted task cards with subtle floating confetti accents matching the
+ * light and dark welcome screen artwork.
  */
 @Composable
-private fun GlassWelcomeTaskRows(modifier: Modifier = Modifier) {
+private fun WelcomeFloatingCardStack(modifier: Modifier = Modifier) {
     val palette = LocalFichasPalette.current
-    val infinite = rememberInfiniteTransition(label = "glass_rows_float")
+    val isDark = palette.isDark
+    val infinite = rememberInfiniteTransition(label = "welcome_cards_float")
     val bob by infinite.animateFloat(
-        initialValue = -2.2f,
-        targetValue = 2.2f,
+        initialValue = -2.5f,
+        targetValue = 2.5f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "rows_bob"
+        label = "cards_bob"
     )
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        LiquidGlassWelcomeTaskRow(
-            accentColor = palette.accentRed,
-            title = stringResource(R.string.onboarding_preview_task_1),
-            meta = stringResource(R.string.onboarding_preview_meta_1),
-            sheenDelayMs = 200L,
-            modifier = Modifier
-                .fillMaxWidth(0.96f)
-                .graphicsLayer { translationY = bob * 0.7f }
-                .staggeredEntrance(index = 0, key = "welcome_row_0", offsetYDp = 16.dp)
-        )
-        LiquidGlassWelcomeTaskRow(
-            accentColor = palette.accentAmber,
-            title = stringResource(R.string.onboarding_preview_task_2),
-            meta = stringResource(R.string.onboarding_preview_meta_2),
-            sheenDelayMs = 380L,
-            modifier = Modifier
-                .fillMaxWidth(0.91f)
-                .graphicsLayer { translationY = -bob * 0.45f }
-                .staggeredEntrance(index = 1, key = "welcome_row_1", offsetYDp = 16.dp)
-        )
-        LiquidGlassWelcomeTaskRow(
-            accentColor = palette.accentGreen,
-            title = stringResource(R.string.onboarding_preview_task_3),
-            meta = stringResource(R.string.onboarding_preview_meta_3),
-            sheenDelayMs = 560L,
-            modifier = Modifier
-                .fillMaxWidth(0.84f)
-                .graphicsLayer { translationY = bob * 0.9f }
-                .staggeredEntrance(index = 2, key = "welcome_row_2", offsetYDp = 16.dp)
-        )
-    }
-}
+    val cardBg = if (isDark) Color(0xFF232730) else Color(0xFFFFFFFF)
+    val cardBorder = if (isDark) Color(0x1EFFFFFF) else Color(0x12000000)
+    val cardShadow = if (isDark) Color.Black.copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.10f)
+    val titlePrimary = if (isDark) Color(0xFFF3F5F8) else Color(0xFF15181E)
+    val titleSecondary = if (isDark) Color(0xFFE5E9F0) else Color(0xFF232730)
+    val iconMuted = if (isDark) Color(0xFF8B93A1) else Color(0xFF939AA6)
+    val dotSepColor = if (isDark) Color(0xFF6B7280) else Color(0xFFB5BBC5)
 
-@Composable
-private fun LiquidGlassWelcomeTaskRow(
-    accentColor: Color,
-    title: String,
-    meta: String,
-    sheenDelayMs: Long,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalFichasPalette.current
-    val shape = RoundedCornerShape(18.dp)
-    val glassFill = if (palette.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xEB222429),
-                Color(0xD915171B)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xF5FFFFFF),
-                Color(0xE6F4F6FA)
-            )
-        )
-    }
-    val rimBrush = if (palette.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0x38FFFFFF),
-                Color(0x14FFFFFF),
-                Color(0x1FFFFFFF)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFFFFFFFF),
-                Color(0x16000000),
-                Color(0x20000000)
-            )
-        )
-    }
-    val topGlowAlpha = if (palette.isDark) 0.24f else 0.16f
-    val topLineAlpha = if (palette.isDark) 0.85f else 0.65f
+    val redRing = if (isDark) Color(0xFFF06A63) else Color(0xFFE35B54)
+    val redPillBg = if (isDark) Color(0xFF6E3436) else Color(0xFFFFB5B0)
+    val redPillInk = if (isDark) Color(0xFFF5A7A1) else Color(0xFF6B201C)
+
+    val amberRing = if (isDark) Color(0xFFF4B64B) else Color(0xFFECA836)
+    val amberPillBg = if (isDark) Color(0xFF5E4627) else Color(0xFFF9CE88)
+    val amberPillInk = if (isDark) Color(0xFFF5C169) else Color(0xFF593B0E)
+
+    val greenRing = if (isDark) Color(0xFF43C98B) else Color(0xFF33B87A)
+    val greenPillBg = if (isDark) Color(0xFF22543F) else Color(0xFF8FE0B4)
+    val greenPillInk = if (isDark) Color(0xFF8BE0B2) else Color(0xFF144B2E)
 
     Box(
-        modifier = modifier
-            .drawBehind {
-                // Soft elliptical ambient priority bloom hugging the top edge with zero hard arc clip
-                val glowRadius = size.width * 0.44f
-                scale(scaleX = 1f, scaleY = 0.17f, pivot = Offset(size.width * 0.5f, 0f)) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = topGlowAlpha * 1.15f),
-                                accentColor.copy(alpha = topGlowAlpha * 0.42f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.5f, 0f),
-                            radius = glowRadius
-                        ),
-                        center = Offset(size.width * 0.5f, 0f),
-                        radius = glowRadius
+        modifier = modifier.height(256.dp),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        // Subtle floating confetti accents around the card stack
+        // Top-left blue dash
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = 76.dp, y = 4.dp)
+                .graphicsLayer {
+                    rotationZ = 36f
+                    translationY = bob * 0.5f
+                }
+                .width(12.dp)
+                .height(5.dp)
+                .clip(CircleShape)
+                .background(if (isDark) Color(0xFF4D6FB3) else Color(0xFF9EBEEF))
+        )
+        // Upper-right coral dash
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = (-18).dp, y = 24.dp)
+                .graphicsLayer {
+                    rotationZ = -48f
+                    translationY = -bob * 0.6f
+                }
+                .width(11.dp)
+                .height(4.5.dp)
+                .clip(CircleShape)
+                .background(if (isDark) Color(0xFFB56663) else Color(0xFFF0ABA7))
+        )
+        // Mid-right soft lavender check badge
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = (-4).dp, y = 62.dp)
+                .graphicsLayer {
+                    rotationZ = 14f
+                    translationY = bob * 0.8f
+                }
+                .size(28.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(if (isDark) Color(0x403E4F80) else Color(0x40BFD0F6)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = if (isDark) Color(0xFF7FA3F2) else Color(0xFF7B9CE2),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        // Lower-left amber dash
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = 8.dp, y = (-72).dp)
+                .graphicsLayer {
+                    rotationZ = 28f
+                    translationY = -bob * 0.5f
+                }
+                .width(12.dp)
+                .height(4.5.dp)
+                .clip(CircleShape)
+                .background(if (isDark) Color(0xFFAA8446) else Color(0xFFF2D29B))
+        )
+        // Bottom-left tiny subtle checkmark
+        Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = null,
+            tint = if (isDark) Color(0xFF6B7384) else Color(0xFFA0A8B5),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = 24.dp, y = (-40).dp)
+                .graphicsLayer { translationY = bob * 0.4f }
+                .size(15.dp)
+        )
+
+        // Card 3 (Bottom, tilted slightly clockwise)
+        val card3Shape = RoundedCornerShape(18.dp)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(1f)
+                .offset(x = 18.dp, y = 166.dp)
+                .fillMaxWidth(0.86f)
+                .graphicsLayer {
+                    rotationZ = 3.2f
+                    translationY = bob * 0.7f
+                }
+                .staggeredEntrance(index = 2, key = "welcome_card_3", offsetYDp = 18.dp)
+                .shadow(
+                    elevation = if (isDark) 16.dp else 12.dp,
+                    shape = card3Shape,
+                    ambientColor = cardShadow,
+                    spotColor = cardShadow
+                )
+                .clip(card3Shape)
+                .background(cardBg)
+                .border(0.9.dp, cardBorder, card3Shape)
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(21.dp)
+                        .clip(CircleShape)
+                        .border(2.dp, greenRing, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = greenRing,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
-            }
-            .shadow(
-                elevation = if (palette.isDark) 12.dp else 8.dp,
-                shape = shape,
-                ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.55f else 0.10f),
-                spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.55f else 0.10f)
-            )
-            .clip(shape)
-            .background(glassFill)
-            .border(0.9.dp, rimBrush, shape)
-            .glassSheenOnEnter(key = title, delayMs = sheenDelayMs)
-            .drawBehind {
-                // Inner top glass reflection bloom
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = topGlowAlpha * 0.7f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.5f, 0f),
-                        radius = size.width * 0.46f
-                    ),
-                    size = Size(size.width, size.height * 0.55f)
-                )
-                // Crisp specular hairline shimmer along the top edge
-                drawLine(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            accentColor.copy(alpha = topLineAlpha),
-                            Color.White.copy(alpha = if (palette.isDark) 0.85f else 0.95f),
-                            accentColor.copy(alpha = topLineAlpha),
-                            Color.Transparent
-                        )
-                    ),
-                    start = Offset(size.width * 0.12f, 0.7.dp.toPx()),
-                    end = Offset(size.width * 0.88f, 0.7.dp.toPx()),
-                    strokeWidth = 1.6.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-            .padding(horizontal = 16.dp, vertical = 15.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .border(2.dp, accentColor, CircleShape)
-            )
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.2).sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1
-                )
-                Text(
-                    text = "  ·  $meta",
+                    text = stringResource(R.string.onboarding_preview_task_3),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Normal
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = (-0.2).sp
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    color = titleSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = dotSepColor
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(greenPillBg)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.onboarding_preview_meta_3),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = greenPillInk,
+                        maxLines = 1
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.MenuBook,
+                    contentDescription = null,
+                    tint = iconMuted,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+        }
+
+        // Card 2 (Middle, nearly level)
+        val card2Shape = RoundedCornerShape(18.dp)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(2f)
+                .offset(x = 8.dp, y = 106.dp)
+                .fillMaxWidth(0.95f)
+                .graphicsLayer {
+                    rotationZ = 0.3f
+                    translationY = -bob * 0.45f
+                }
+                .staggeredEntrance(index = 1, key = "welcome_card_2", offsetYDp = 16.dp)
+                .shadow(
+                    elevation = if (isDark) 18.dp else 14.dp,
+                    shape = card2Shape,
+                    ambientColor = cardShadow,
+                    spotColor = cardShadow
+                )
+                .clip(card2Shape)
+                .background(cardBg)
+                .border(0.9.dp, cardBorder, card2Shape)
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(21.dp)
+                        .clip(CircleShape)
+                        .border(2.dp, amberRing, CircleShape)
+                )
+                Text(
+                    text = stringResource(R.string.onboarding_preview_task_2),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = (-0.25).sp
+                    ),
+                    color = titleSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = dotSepColor
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(amberPillBg)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.onboarding_preview_meta_2),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = amberPillInk,
+                        maxLines = 1
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.ShoppingBasket,
+                    contentDescription = null,
+                    tint = iconMuted,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+        }
+
+        // Card 1 (Top, tilted counter-clockwise)
+        val card1Shape = RoundedCornerShape(20.dp)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(3f)
+                .offset(x = (-10).dp, y = 20.dp)
+                .fillMaxWidth(0.88f)
+                .graphicsLayer {
+                    rotationZ = -5.2f
+                    translationY = bob * 0.55f
+                }
+                .staggeredEntrance(index = 0, key = "welcome_card_1", offsetYDp = 14.dp)
+                .shadow(
+                    elevation = if (isDark) 22.dp else 18.dp,
+                    shape = card1Shape,
+                    ambientColor = cardShadow,
+                    spotColor = cardShadow
+                )
+                .clip(card1Shape)
+                .background(cardBg)
+                .border(0.9.dp, cardBorder, card1Shape)
+                .padding(horizontal = 16.dp, vertical = 15.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 1.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .border(2.2.dp, redRing, CircleShape)
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = stringResource(R.string.onboarding_preview_task_1),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp
+                        ),
+                        color = titlePrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(redPillBg)
+                                .padding(horizontal = 11.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.onboarding_preview_meta_1),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = redPillInk,
+                                maxLines = 1
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.CalendarMonth,
+                            contentDescription = null,
+                            tint = iconMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
         }
     }

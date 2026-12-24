@@ -1,6 +1,8 @@
 <resources>
     <string name="app_name">Settle</string>
     <string name="auth_title">Tus tareas, sin ruido</string>
+    <string name="auth_title_line_1">Tus tareas,</string>
+    <string name="auth_title_line_2">sin ruido</string>
     <string name="auth_subtitle">Organiza listas, subtareas y prioridades en un espacio claro y tranquilo.</string>
     <string name="auth_sign_in_google">Continuar con Google</string>
     <string name="auth_error_generic">No se pudo iniciar sesión. Inténtalo de nuevo.</string>
