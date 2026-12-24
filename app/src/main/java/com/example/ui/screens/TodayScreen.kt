@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,11 +63,13 @@ import com.example.ui.components.PriorityTaskCard
 import com.example.ui.components.RotatingChevron
 import com.example.ui.components.UserInitialAvatar
 import com.example.ui.components.glassSheenOnEnter
-import com.example.ui.components.liquidGlassSurface
+import com.example.ui.components.liquidGlass
 import com.example.ui.components.shareTask
 import com.example.ui.components.springClickable
 import com.example.ui.components.staggeredEntrance
 import com.example.ui.theme.LocalFichasPalette
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 @Composable
 fun TodayScreen(
@@ -106,6 +109,12 @@ fun TodayScreen(
         userDisplayName.trim().substringBefore(" ").ifBlank { "" }
     }
 
+    val backgroundColor by rememberUpdatedState(MaterialTheme.colorScheme.background)
+    val contentBackdrop = rememberLayerBackdrop {
+        drawRect(backgroundColor)
+        drawContent()
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -114,6 +123,7 @@ fun TodayScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
+                .layerBackdrop(contentBackdrop)
         ) {
             // Minimalist Apple Header: greeting eyebrow + large bold title + avatar
             Row(
@@ -328,7 +338,7 @@ fun TodayScreen(
                 .padding(end = 22.dp, bottom = 92.dp)
                 .staggeredEntrance(index = 4, key = "today_fab", initialScale = 0.72f, offsetYDp = 24.dp)
                 .size(56.dp)
-                .liquidGlassSurface(CircleShape, elevation = 14.dp)
+                .liquidGlass(backdrop = contentBackdrop, shape = CircleShape, elevation = 14.dp)
                 .glassSheenOnEnter(key = "fab_sheen", delayMs = 300L)
                 .springClickable(pressedScale = 0.88f, onClick = onNewTaskClick)
                 .testTag("create_new_task_pill"),

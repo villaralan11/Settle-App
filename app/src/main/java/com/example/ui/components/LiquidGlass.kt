@@ -28,6 +28,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import android.os.Build
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -40,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -48,6 +51,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.LocalFichasPalette
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -104,6 +112,72 @@ fun Modifier.liquidGlassSurface(
         )
         .clip(shape)
         .background(brush = glassBrush)
+        .border(width = 0.8.dp, brush = rimBrush, shape = shape)
+}
+
+/**
+ * Real Liquid Glass surface powered by Backdrop drawBackdrop.
+ * Uses vibrancy + blur on Android 12+, adds refractive lens on Android 13+,
+ * and falls back to [liquidGlassSurface] on older Android versions or when [backdrop] is null.
+ */
+fun Modifier.liquidGlass(
+    backdrop: Backdrop?,
+    shape: CornerBasedShape,
+    elevation: Dp = 12.dp
+): Modifier = composed {
+    if (backdrop == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        return@composed liquidGlassSurface(shape = shape, elevation = elevation)
+    }
+    val isDark = LocalFichasPalette.current.isDark
+    val overlayColor = remember(isDark) {
+        if (isDark) Color(0x991C1C1E) else Color(0x99FFFFFF)
+    }
+    val shadowColor = remember(isDark) {
+        Color.Black.copy(alpha = if (isDark) 0.55f else 0.12f)
+    }
+    val rimBrush = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0x2EFFFFFF),
+                    Color(0x10FFFFFF),
+                    Color(0x1AFFFFFF)
+                )
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFFFFFFFF),
+                    Color(0x18000000),
+                    Color(0x24000000)
+                )
+            )
+        }
+    }
+    val shapeProvider = remember(shape) { { shape } }
+    val drawSurfaceBlock: DrawScope.() -> Unit = remember(overlayColor) {
+        { drawRect(overlayColor) }
+    }
+    this
+        .shadow(
+            elevation = elevation,
+            shape = shape,
+            ambientColor = shadowColor,
+            spotColor = shadowColor
+        )
+        .drawBackdrop(
+            backdrop = backdrop,
+            shape = shapeProvider,
+            effects = {
+                vibrancy()
+                blur(4f.dp.toPx())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    lens(16f.dp.toPx(), 32f.dp.toPx())
+                }
+            },
+            onDrawSurface = drawSurfaceBlock
+        )
+        .clip(shape)
         .border(width = 0.8.dp, brush = rimBrush, shape = shape)
 }
 

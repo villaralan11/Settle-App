@@ -89,6 +89,7 @@ import com.example.data.DayChip
 import com.example.data.TaskItem
 import com.example.ui.FichasTab
 import com.example.ui.theme.LocalFichasPalette
+import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -598,6 +599,7 @@ fun DayPillStrip(
 fun FloatingPillBottomBar(
     selectedTab: FichasTab,
     onSelectTab: (FichasTab) -> Unit,
+    backdrop: Backdrop? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalFichasPalette.current
@@ -629,7 +631,7 @@ fun FloatingPillBottomBar(
                 .widthIn(max = 380.dp)
                 .fillMaxWidth()
                 .height(64.dp)
-                .liquidGlassSurface(shape = dockShape, elevation = 18.dp)
+                .liquidGlass(backdrop = backdrop, shape = dockShape, elevation = 18.dp)
                 .glassSheenOnEnter(key = "dock_sheen", delayMs = 220L)
                 .padding(horizontal = 6.dp, vertical = 5.dp)
         ) {

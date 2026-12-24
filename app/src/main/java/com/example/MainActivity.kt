@@ -48,11 +48,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
@@ -90,6 +90,10 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -199,7 +203,6 @@ private fun AuthenticatedFichasApp(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val vm: FichasViewModel = viewModel(
@@ -265,7 +268,9 @@ private fun AuthenticatedFichasApp(
     val allTasks = (tasksState as? UiState.Success)?.data.orEmpty()
     LaunchedEffect(allTasks) {
         if (tasksState is UiState.Success) {
-            ReminderScheduler.syncAll(context, allTasks)
+            withContext(Dispatchers.IO) {
+                ReminderScheduler.syncAll(context, allTasks)
+            }
         }
     }
     val customLists = (listsState as? UiState.Success)?.data.orEmpty()
@@ -306,15 +311,33 @@ private fun AuthenticatedFichasApp(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
             )
     ) {
+        val backgroundColor by rememberUpdatedState(MaterialTheme.colorScheme.background)
+        val tabBackdrop = rememberLayerBackdrop {
+            drawRect(backgroundColor)
+            drawContent()
+        }
+
         // Active tab recedes smoothly behind TaskDetailScreen for authentic iOS sheet depth
+        val isReceding = modalOpen || bgScale < 0.999f || bgCorner > 0.dp
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = bgScale
-                    scaleY = bgScale
+                    if (isReceding) {
+                        scaleX = bgScale
+                        scaleY = bgScale
+                        if (bgCorner > 0.dp) {
+                            shape = RoundedCornerShape(bgCorner)
+                            clip = true
+                        } else {
+                            clip = false
+                        }
+                    } else {
+                        scaleX = 1f
+                        scaleY = 1f
+                        clip = false
+                    }
                 }
-                .clip(RoundedCornerShape(bgCorner))
                 .background(MaterialTheme.colorScheme.background)
         ) {
             AnimatedContent(
@@ -331,6 +354,7 @@ private fun AuthenticatedFichasApp(
                             animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
                         ) { if (forward) -it / 8 else it / 8 } + fadeOut(tween(160)))
                 },
+                modifier = Modifier.layerBackdrop(tabBackdrop),
                 label = "tab_content"
             ) { tab ->
                 when (tab) {
@@ -386,7 +410,7 @@ private fun AuthenticatedFichasApp(
                         onSelectDefaultPriority = { vm.updateDefaultPriority(it) },
                         onSignOut = {
                             signOutUser(
-                                credentialManager = credentialManager,
+                                credentialManager = CredentialManager.create(context),
                                 scope = scope
                             )
                         }
@@ -404,7 +428,8 @@ private fun AuthenticatedFichasApp(
             ) {
                 FloatingPillBottomBar(
                     selectedTab = selectedTab,
-                    onSelectTab = { vm.selectTab(it) }
+                    onSelectTab = { vm.selectTab(it) },
+                    backdrop = tabBackdrop
                 )
             }
         }
